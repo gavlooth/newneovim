@@ -10,7 +10,6 @@ function! BuildComposer(info)
   endif
 endfunction
 
-
 function! Cc()
   let buffers = map(copy(getbufinfo()), 'v:val.bufnr')
   for bf in buffers
@@ -28,10 +27,12 @@ endfunction
 
 "Dependencies
 
+" Plug 'ntpeters/vim-better-whitespace'  
+
 Plug 'kdheepak/lazygit.nvim'
 Plug 'nvim-lua/plenary.nvim'
 Plug 'voldikss/vim-floaterm'
-
+Plug 'dgagn/diagflow.nvim'
 Plug 'ahmedkhalf/project.nvim'
 
 
@@ -44,13 +45,12 @@ Plug 'Exafunction/codeium.vim'
 Plug 'lewis6991/gitsigns.nvim'
 Plug 'f-person/git-blame.nvim'
 Plug 'sindrets/diffview.nvim'     
-
 "Public
+Plug 'ggandor/leap.nvim'
 
 Plug 'Olical/nvim-local-fennel'
 Plug 'Olical/aniseed'
 
-Plug 'axelf4/vim-strip-trailing-whitespace'
 
 Plug 'glacambre/firenvim', { 'do': { _ -> firenvim#install(0) } }
 
@@ -73,7 +73,6 @@ Plug 'ms-jpq/coq.thirdparty', {'branch': '3p'}
 Plug 'vim-syntastic/syntastic'
 " Plug 'aclaimant/syntastic-joker'
 Plug 'rhysd/vim-grammarous'
-Plug 'ntpeters/vim-better-whitespace'
 Plug 'bling/vim-airline'
 Plug 'vim-airline/vim-airline-themes'
 
@@ -126,10 +125,6 @@ Plug 'euclio/vim-markdown-composer', { 'do': function('BuildComposer') }
 
 " Plug 'rust-lang/rust.vim'
 
-Plug 'ionide/Ionide-vim', {
-      \ 'do':  'make fsautocomplete',
-      \}
-Plug 'pest-parser/pest.vim'
 
 Plug 'tpope/vim-dispatch'
 " Plug 'tpope/vim-projectionist'
@@ -151,7 +146,7 @@ Plug 'junegunn/seoul256.vim'
 Plug 'mkarmona/colorsbox'
 Plug 'sheerun/vim-wombat-scheme'
 Plug 'twerth/ir_black'
-Plug 'arcticicestudio/nord-vim', { 'branch': 'develop' }
+Plug 'arcticicestudio/nord-vim' 
 " Formater
 Plug 'stevearc/conform.nvim'
 
@@ -354,8 +349,8 @@ map <leader>- <C-w>-
 
 nnoremap <SPACE> <Nop>
 nnoremap Q <Nop>
-nnoremap s <Nop>
-nnoremap S <Nop>
+" nnoremap s <Nop>
+" nnoremap S <Nop>
 
 
 let mapleader=" "
@@ -481,13 +476,7 @@ set completeopt=noinsert,menuone,noselect
 
 
 " Or map each action separately
-"better white space
 
-let g:better_whitespace_ctermcolor='green'
-let g:better_whitespace_guicolor='green'
-let g:better_whitespace_enabled=1
-let g:strip_whitespace_on_save=1
-let g:strip_whitespace_confirm=0
 
 
 
@@ -580,25 +569,8 @@ if bufwinnr(1)
 endif
 
 
- " suppress the annoying 'match x of y', 'The only match' and 'Pattern not
-    " found' messages
-    set shortmess+=c
-
-    " CTRL-C doesn't trigger the InsertLeave autocmd . map to <ESC> instead.
-    inoremap <c-c> <ESC>
-
-    " When the <Enter> key is pressed while the popup menu is visible, it only
-    " hides the menu. Use this mapping to close the menu and also start a new
-    " line.
-    inoremap <expr> <CR> (pumvisible() ? "\<c-y>\<cr>" : "\<CR>")
-
-    " Use <TAB> to select the popup menu:
-    inoremap <expr> <Tab> pumvisible() ? "\<C-n>" : "\<Tab>"
-    inoremap <expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<S-Tab>"
 
 
-    " enable ncm2 for all buffers
-" autocmd BufEnter * call ncm2#enable_for_buffer()
 
 set completeopt=noinsert,menuone,noselect
 
@@ -682,7 +654,6 @@ set guicursor+=i:ver100-iCursor
 set guicursor+=n-v-c:blinkon0
 set guicursor+=i:blinkwait10
 
-let g:rainbow_active = 1
 let g:clojure_fuzzy_indent=1
 let g:clojure_align_multiline_strings = 1
 
@@ -775,9 +746,8 @@ require("coq_3p")
         { src = "codeium", short_name = "COD" },
         {src ="vim_dadbod_completion",sort_name ="DB" }
 }
-
+-- vim.g.codeium_render = false
 EOF
-
 lua <<EOF
 local nvim_lsp = require('lspconfig')
 -- Use an on_attach function to only map the following keys
@@ -889,6 +859,7 @@ nnoremap <leader>fb <cmd>Telescope buffers<cr>
 nnoremap <leader>fh <cmd>Telescope help_tags<cr>
 nnoremap <leader>fo <cmd>Telescope oldfiles<cr>
 
+nnoremap   <silent><leader>xx  <cmd>r!powershell.exe -command "Get-Clipboard"<CR>
 
 
 autocmd BufNewFile,BufRead *.rkt let g:conjure#log#hud#enabled = v:false
@@ -926,14 +897,6 @@ let g:vimwiki_list = [{'path': '~/.local/share/vimwiki/'}]
 let g:coq_settings = { "keymap.recommended": v:false}
 
 
- " Keybindings
-ino <silent><expr> <Esc>   pumvisible() ? "\<C-e><Esc>" : "\<Esc>"
-ino <silent><expr> <C-c>   pumvisible() ? "\<C-e><C-c>" : "\<C-c>"
-ino <silent><expr> <BS>    pumvisible() ? "\<C-e><BS>"  : "\<BS>"
-ino <silent><expr> <CR>    pumvisible() ? (complete_info().selected == -1 ? "\<C-e><CR>" : "\<C-y>") : "\<CR>"
-ino <silent><expr> <CR>    pumvisible() ? (complete_info().selected == -1 ? "\<C-e><CR>" : "\<C-y>") : "\<CR>"
-ino <silent><expr> <Tab>   pumvisible() ? "\<C-n>" : "\<Tab>"
-ino <silent><expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<BS>"
 
 
 
@@ -1136,7 +1099,96 @@ require('gitsigns').setup {
 }
 require("project_nvim").setup { }
 
+
+
+
+require('diagflow').setup({
+    enable = true,
+    max_width = 60,  -- The maximum width of the diagnostic messages
+    max_height = 10, -- the maximum height per diagnostics
+    severity_colors = {  -- The highlight groups to use for each diagnostic severity level
+        error = "DiagnosticFloatingError",
+        warning = "DiagnosticFloatingWarn",
+        info = "DiagnosticFloatingInfo", hint = "DiagnosticFloatingHint",
+    },
+    format = function(diagnostic)
+      return diagnostic.message
+    end,
+    gap_size = 1,
+    scope = 'cursor', -- 'cursor', 'line' this changes the scope, so instead of showing errors under the cursor, it shows errors on the entire line.
+    padding_top = 2,
+    padding_right = 20,
+    text_align = 'right', -- 'left', 'right'
+    placement = 'top', -- 'top', 'inline'
+    inline_padding_left = 0, -- the padding left when the placement is inline
+    update_event = { 'DiagnosticChanged', 'BufReadPost' }, -- the event that updates the diagnostics cache
+    toggle_event = { }, -- if InsertEnter, can toggle the diagnostics on inserts
+    show_sign = false, -- set to true if you want to render the diagnostic sign before the diagnostic message
+    render_event = { 'DiagnosticChanged', 'CursorMoved' },
+    border_chars = {
+      top_left = "┌",
+      top_right = "┐",
+      bottom_left = "└",
+      bottom_right = "┘",
+      horizontal = "─",
+      vertical = "│"
+    },
+    show_borders = false,
+})
+
+require('leap').create_default_mappings()
 --  require('telescope').load_extension('projects')
 
 EOF
 
+
+
+let g:rainbow_active = 1
+
+let g:db_ui_env_variable_url = 'POSTGIS_DB'
+
+
+" au BufEnter * set fo-=c fo-=r fo-=o
+
+autocmd BufWritePre *.lisp :%s/\s\+$//e
+
+
+command Fwsp %s/\r//g  
+
+let g:better_whitespace_ctermcolor='yellow'
+let g:better_whitespace_ctermcolor='green'
+let g:better_whitespace_guicolor='green'
+let g:better_whitespace_enabled=1
+let g:strip_whitespace_on_save=1
+let g:strip_whitespace_confirm=0
+
+
+let g:DeleteTrailingWhitespace = 1
+
+
+ " suppress the annoying 'match x of y', 'The only match' and 'Pattern not
+    " found' messages
+    set shortmess+=c
+
+    " CTRL-C doesn't trigger the InsertLeave autocmd . map to <ESC> instead.
+    inoremap <c-c> <ESC>
+
+    " When the <Enter> key is pressed while the popup menu is visible, it only
+    " hides the menu. Use this mapping to close the menu and also start a new
+    " line.
+    inoremap <expr> <CR> (pumvisible() ? "\<c-y>\<cr>" : "\<CR>")
+
+    " Use <TAB> to select the popup menu:
+    inoremap <expr> <Tab> pumvisible() ? "\<C-n>" : "\<Tab>"
+    inoremap <expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<S-Tab>"
+
+
+ino <silent><expr> <CR> pumvisible() ? (complete_info().selected == -1 ? "\<C-e><CR>" : "\<C-y>") : "\<C-Tab>"
+
+    " Keybindings
+" ino <silent><expr> <Esc>   pumvisible() ? "\<C-e><Esc>" : "\<Esc>"
+" ino <silent><expr> <C-c>   pumvisible() ? "\<C-e><C-c>" : "\<C-c>"
+" ino <silent><expr> <BS>    pumvisible() ? "\<C-e><BS>"  : "\<BS>"
+" ino <silent><expr> <CR>    pumvisible() ? (complete_info().selected == -1 ? "\<C-e><CR>" : "\<C-y>") : "\<CR>"
+" ino <silent><expr> <Tab>   pumvisible() ? "\<C-n>" : "\<Tab>"
+" ino <silent><expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<BS>"

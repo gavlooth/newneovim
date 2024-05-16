@@ -1,4 +1,6 @@
-call plug#begin()
+set rtp+=~/.vim
+
+call plug#begin('~/.vim/plugged')
 
 function! BuildComposer(info)
   if a:info.status != 'unchanged' || a:info.force

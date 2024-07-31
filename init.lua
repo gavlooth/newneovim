@@ -206,75 +206,29 @@ vim.api.nvim_set_keymap('n', 'Q', '<Nop>', {})
 vim.api.nvim_set_keymap('n', 's', '<Nop>', {})
 
 -- Set leader keys
--- vim.g.mapleader = ""
--- vim.g.maplocalleader = ""
 vim.api.nvim_set_keymap('', '<leader>,', '<C-y>', {});
 
+-- Use escape to switch to normal mode in terminal
+vim.api.nvim_set_keymap('t', '<esc>', '<C-\\><C-N>', {})
+
+-- Navigate buffers
+vim.api.nvim_set_keymap('n', ',n', ':bnext<CR>', {noremap = true})
+vim.api.nvim_set_keymap('n', ',p', ':bprevious<CR>', {noremap = true})
+
+-- Colorizer settings
+vim.g.colorizer_maxlines = 1000
+
+-- Clojure check settings
+vim.g.neomake_clojure_enabled_makers = {'check'}
+
+-- Set virtualedit
+vim.o.virtualedit = 'all'
+
+-- Undo file settings
+vim.o.undofile = true
+vim.o.undodir = '~/.vim/undo'
 
 vim.cmd([[
-set t_vb=
-
-""-- let g:incsearch#auto_nohlsearch = 1
-""--
-""-- autocmd FocusGained * checktime
-""--
-""--
-""-- " Use <C-L> to clear the highlighting of :set hlsearch.
-""-- if maparg('<C-L>', 'n') ==# ''
-""--   nnoremap <silent> <C-L> :nohlsearch<CR><C-L>
-""-- endif
-""--
-""--
-""-- " More natural plits
-""--     set splitbelow          " Horizontal split below current.
-""--     set splitright          " Vertical split to right of current.
-""--
-""-- " Set hybrid togle line numbers
-""-- set number norelativenumber
-""--
-""--
-""-- filetype plugin on
-""-- syntax enable
-""--
-""--
-""-- "Preview autocomplete
-""-- set completeopt-=preview
-""--
-""-- set completeopt=longest,menuone
-""--
-""-- nnoremap <SPACE> <Nop>
-""-- nnoremap Q <Nop>
-""-- nnoremap s <Nop>
-""--
-""-- "let mapleader=" "
-""-- "let maplocalleader=" "
-""--
-""-- map <leader>, <C-y>,
-
-"Open html files in chrome
-nnoremap <F5> :update<Bar>silent !xdg-open %:p &<CR>
-
-"Paste while in terminal with <C-R>
-tnoremap <expr> <C-R> '<C-\><C-N>"'.nr2char(getchar()).'pi'
-
-"use escape to switch to normal mode in terminal
-tnoremap <esc> <C-\><C-N>
-
-nnoremap ,n :bnext<CR>
-nnoremap ,p :bprevious<CR>
-
-"Colorizer
-let g:colorizer_maxlines=1000
-
-"Clojure check
-let g:neomake_clojure_enabled_makers = ['check']
-
-
-set virtualedit=all
-
-" Undo file
-set undofile
-set undodir=~/.vim/undo
 
 if (exists('g:parinfer_airline_integration') ? g:parinfer_airline_integration : 1)
   function! ParinferAirline(...)
@@ -287,7 +241,7 @@ if (exists('g:parinfer_airline_integration') ? g:parinfer_airline_integration : 
   catch
   endtry
 endif
-
+"
 
 
 " Use local perl to handle substitution
@@ -519,7 +473,6 @@ highlight Conceal ctermfg=77
 highlight SpellBad ctermfg=224   ctermbg='NONE' gui=underline guibg='NONE' guisp=Red
 
 set conceallevel=0
-
 
 ]])
 

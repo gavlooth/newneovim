@@ -320,7 +320,6 @@ set mouse+=a
 " Many settings
 
 set autochdir
-set expandtab
 set hidden
 set notimeout
 set noswapfile
@@ -374,24 +373,7 @@ if maparg('<C-L>', 'n') ==# ''
 endif
 
 
-" More natural splits
-    set splitbelow          " Horizontal split below current.
-    set splitright          " Vertical split to right of current.
 
-" Set hybrid togle line numbers
-set number norelativenumber
-
-"augroup numbertoggle
-"  autocmd!
-"  autocmd BufEnter,FocusGained,InsertLeave,WinEnter * if &nu && mode() != "i" | set rnu   | endif
-"  autocmd BufLeave,FocusLost,InsertEnter,WinLeave   * if &nu                  | set nornu | endif
-"augroup END
-"
-" augroup numbertoggle
-"   autocmd!
-"   autocmd BufEnter,FocusGained,InsertLeave * set relativenumber
-"   autocmd BufLeave,FocusLost,InsertEnter   * set norelativenumber
-" augroup END
 
 
 
@@ -419,222 +401,24 @@ set completeopt=longest,menuone
 
 
 
-"Resize splits
-"map + <C-w>>
-"map - <C-w><
-" map <leader>+ <C-w>+
-" map <leader>- <C-w>-
-"
-"Move throught splits
-
-
-
-nnoremap <SPACE> <Nop>
-nnoremap Q <Nop>
-" nnoremap s <Nop>
-" nnoremap S <Nop>
-
-
-let mapleader=" "
-
-let maplocalleader=" "
-
-"Easier emmet vim
-map <leader>, <C-y>,
-
-"Open html files in chrome
-nnoremap <F5> :update<Bar>silent !xdg-open %:p &<CR>
-
-"Paste while in terminal with <C-R>
-tnoremap <expr> <C-R> '<C-\><C-N>"'.nr2char(getchar()).'pi'
-
-"use escape to switch to normal mode in terminal
-tnoremap <esc> <C-\><C-N>
-
-
-
-nnoremap ,n :bnext<CR>
-nnoremap ,p :bprevious<CR>
-" nnoremap gk   <C-o>
-" nnoremap gj   <C-i>
 
 
 
 
-"Colorizer
-let g:colorizer_maxlines=1000
 
 
-"Clojure check
-let g:neomake_clojure_enabled_makers = ['check']
-
-
-set virtualedit=all
-
-
-"User defined functions
-
-
-"Show parinfer modes in airline
-"
-"
-
-"
-if (exists('g:parinfer_airline_integration') ? g:parinfer_airline_integration : 1)
-  function! ParinferAirline(...)
-    if &filetype =~ '.*\(clojure\|scheme\|lisp\|hy\).*'
-      let w:airline_section_a = g:airline_section_a . ' %{g:parinfer_mode}'
-    endif
-  endfunction
-  try
-    call airline#add_statusline_func('ParinferAirline')
-  catch
-  endtry
-endif
-
-
-" Use local perl to handle substitution
-" Invoke via :S/pattern/replace/flags
-function s:Substitute(line1, line2, sstring)
-  let l:lines=getline(a:line1, a:line2)
-  " Call perl using utf8.  #line etc makes error messages prettier
-  let l:sysresult=system("perl -e 'use utf8;' -e '#line 1 \"perl substitution\"' -pe ".
-        \shellescape("s".escape(a:sstring,"%!").";"), l:lines)
-  if v:shell_error
-    echo l:sysresult
-    return
-  endif
-  let l:result=split(l:sysresult, "\n", 1)  " 1: don't drop blank lines
-  " delete lines but don't put in register:
-  execute a:line1.",".a:line2." normal \"_dd"
-  call append(a:line1-1, l:result)  " add lines
-  call cursor(a:line1, 1)  " back to starting place
-  if a:line1 == a:line2
-    echom "Substitution on line" a:line1
-  else
-    echom "Substitution on lines" a:line1 "to" a:line2
-  endif
-endfunction
-
-
-command -range=% -nargs=* S <line1>,<line2>!perl -p -e  <args>
-
-command -range=% -nargs=* Ss <line1>,<line2>!sregx  <args>
-
-command -range=% -nargs=* Sp execute "normal mp" | <line1>,<line2>!perl -p -e  <args> | execute 'normal `p'
-
-command -range -nargs=1 S1 call s:Substitute(<line1>, <line2>, <q-args>)
-
-command Fclj  %!zprint '{:style :indent-only}'
 
 ":%!jq
 
-function ParinferToggleMode()
-  if  g:parinfer_mode  == "smart"
-    let g:parinfer_mode = "indent"
-  elseif  g:parinfer_mode  == "indent"
-    let g:parinfer_mode = "insert"
-  elseif  g:parinfer_mode  == "insert"
-    let g:parinfer_mode = "off"
-  else
-    let g:parinfer_mode = "smart"
-  endif
-  echo "Mode is now : " g:parinfer_mode
-endfunction
-
-nnoremap ,P :call ParinferToggleMode()<CR>
-
-nnoremap ,r :call RooterToggle()<CR>
-
-highlight g1 guibg='#3EA055'
-
-highlight g2 guibg=#FFF380
-
-highlight g3 guibg=#737CA1
-
-
-set completeopt=noinsert,menuone,noselect
-
-
-
-" Or map each action separately
-"better white space
-
-let g:better_whitespace_ctermcolor='green'
-let g:better_whitespace_guicolor='green'
-let g:better_whitespace_enabled=1
-let g:strip_whitespace_on_save=1
-let g:strip_whitespace_confirm=0
-
-
-
-
-
-"Syntastic
-
-
- set statusline+=%#warningmsg#
- set statusline+=%{SyntasticStatuslineFlag()}
- set statusline+=%*
- set statusline+=%F
-
- let g:syntastic_always_populate_loc_list = 0
- let g:syntastic_auto_loc_list = 0
- let g:syntastic_check_on_open = 1
- let g:syntastic_check_on_wq = 0
-
-
-"  let g:syntastic_loc_list_height = 0
-
-"  let g:syntastic_clojure_checkers =['joker']
-
-autocmd BufNewFile,BufRead *.joke set syntax=clojure
-
-
-filetype plugin on
-
-set completeopt=noinsert,menuone,noselect
-
-
-inoremap <c-c> <ESC>
-
-let g:conjure_log_direction = "horizontal"
-let g:conjure_log_blacklist = ["up", "ret", "ret-multiline", "load-file",]
-
-
-command!  ConjureNreplDotConnect execute "ConjureConnect " . system("cat " . FindRootDirectory() .  "/.nrepl-port")
-command!  ConjureShadowReplDotConnect execute "ConjureConnect " . system("cat " . FindRootDirectory() .  "/.shadow-cljs/nrepl.port")
-
-nnoremap   <silent>   <leader>cn   :ConjureShadowReplDotConnect<CR>
 
 
 "command! Cd execute ":ConjureCljDebugInit"
 
-function! s:check_back_space() abort
-  let col = col('.') - 1
-  return !col || getline('.')[col - 1]  =~ '\s'
-endfunction
-
-function! Expand(exp) abort
-    let l:result = expand(a:exp)
-    return l:result ==# '' ? '' : "file://" . l:result
-endfunction
-
 
 " Transparent floating windows
-set pumblend=10
-hi PmenuSel blend=0
 
 
 
-" asciidoctor
-" let g:asciidoctor_executable = 'asciidoctor'
-"
-" let g:asciidoctor_extensions = ['asciidoctor-mathematical' ,'asciidoctor-diagram', 'asciidoctor-rouge']
-
-
-"let g:conjure_config = {"log.hud.enabled?": v:false}`
-let g:AutoPairsShortcutToggle = ',a'
 
 augroup filetypedetect
  au BufRead,BufNewFile *.mustache set filetype=html
@@ -643,18 +427,12 @@ augroup filetypedetect
 
  au BufRead,BufNewFile *.kts set filetype=kotlin
 
-au Filetype clojure let g:AutoPairs = {}
-au Filetype lisp let g:AutoPairs = {}
 
 function! GetNreplPort()
 
 endfunction
 
 
-if bufwinnr(1)
-  map + <C-W>+
-  map - <C-W>-
-endif
 
 
  " suppress the annoying 'match x of y', 'The only match' and 'Pattern not
@@ -674,32 +452,10 @@ endif
     inoremap <expr> <S-Tab> pumvisible() ? "\<C-p>" : "\<S-Tab>"
 
 
-    " enable ncm2 for all buffers
-" autocmd BufEnter * call ncm2#enable_for_buffer()
-
-set completeopt=noinsert,menuone,noselect
-
-highlight Comment ctermfg=green guifg=#905724
 
 
-let g:colorizer_auto_color = 1
-let g:colorizer_auto_filetype='clojure,css,html'
-let g:colorizer_disable_bufleave = 1
-
-
-
-
-map + <C-w>>
-map - <C-w><
-
-" colorscheme zenburn
-colorscheme melange
-" colorscheme nord
-" "colorscheme tender
-"au ColorScheme * hi Normal ctermgb=
 hi Normal guibg=grey19
 
-set expandtab
 vmap ,x :!tidy -q -i --show-errors 0<CR>
 
 

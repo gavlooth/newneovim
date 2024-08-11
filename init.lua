@@ -14,96 +14,117 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
--- Make sure to setup `mapleader` and `maplocalleader` before
--- loading lazy.nvim so that mappings are correct.
--- This is also a good place to setup other settings (vim.opt)
 vim.g.mapleader = " "
-vim.g.maplocalleader = "\\"
+vim.g.maplocalleader = " "
 
+require("lazy").setup({
+  ---- install without yarn or npm
+{
+    "iamcco/markdown-preview.nvim",
+    cmd = { "MarkdownPreviewToggle", "MarkdownPreview", "MarkdownPreviewStop" },
+    ft = { "markdown" },
+    build = function() vim.fn["mkdp#util#install"]() end,
+},
+   {"euclio/vim-markdown-composer"},
+   { "venantius/vim-cljfmt" },
+	{ "rcarriga/nvim-notify" },
+	{ "MunifTanjim/nui.nvim" },
+	{ "nvim-lua/plenary.nvim" },
+	{ "folke/trouble.nvim" },
+	{ "nvim-telescope/telescope.nvim" },
+	{ "brenton-leighton/multiple-cursors.nvim" },
+	{ "jackMort/ChatGPT.nvim" },
+	{ "kdheepak/lazygit.nvim" },
+	{ "voldikss/vim-floaterm" },
+	{ "ahmedkhalf/project.nvim" },
+	{ "Exafunction/codeium.vim" },
+	{ "lewis6991/gitsigns.nvim" },
+	{ "sindrets/diffview.nvim" },
+	{
+		"folke/flash.nvim",
+		event = "VeryLazy",
+		---@type Flash.Config
+		opts = {},
+    -- stylua: ignore
+    keys = {
+      { "s", mode = { "n", "x", "o" }, function() require("flash").jump() end, desc = "Flash" },
+      { "S", mode = { "n", "x", "o" }, function() require("flash").treesitter() end, desc = "Flash Treesitter" },
+      { "r", mode = "o", function() require("flash").remote() end, desc = "Remote Flash" },
+      { "R", mode = { "o", "x" }, function() require("flash").treesitter_search() end, desc = "Treesitter Search" },
+      -- { "<c-s>", mode = { "c" }, function() require("flash").toggle() end, desc = "Toggle Flash Search" },
+    },
+	},
+	{ "Olical/nvim-local-fennel" },
+	{ "Olical/aniseed" },
+	{ "axelf4/vim-strip-trailing-whitespace" },
+	{ "kyazdani42/nvim-web-devicons" },
+	{ "nvim-treesitter/nvim-treesitter", run = ":TSUpdate" },
+	{ "nvim-treesitter/nvim-treesitter-textobjects" },
+	{ "neovim/nvim-lspconfig" },
+	{ "kabouzeid/nvim-lspinstall" },
+	{ "ms-jpq/coq_nvim", branch = "coq" },
+	{ "ms-jpq/coq.artifacts", branch = "artifacts" },
+	{ "ms-jpq/coq.thirdparty", branch = "3p" },
+	{ "vim-syntastic/syntastic" },
+	{ "rhysd/vim-grammarous" },
+	{ "ntpeters/vim-better-whitespace" },
+	{ "bling/vim-airline" },
+	{ "vim-airline/vim-airline-themes" },
+	{ "vim-scripts/dbext.vim" },
+	{ "eraserhd/parinfer-rust", build = "cargo build --release" },
+	{ "haya14busa/incsearch.vim" },
+	{ "tomtom/tcomment_vim" },
+	{ "bling/vim-bufferline" },
+	{ "mattn/emmet-vim" },
+	{ "Yggdroot/indentLine" },
+	{ "vimlab/split-term.vim" },
+	{ "powerman/vim-plugin-AnsiEsc" },
+	{ "RRethy/vim-hexokinase" },
+	{ "roxma/vim-tmux-clipboard" },
+	{ "roxma/nvim-yarp" },
+	{ "lambdalisue/suda.vim" },
+	{ "nvim-telescope/telescope-fzy-native.nvim" },
+	{ "junegunn/fzf.vim" },
+	{ "nanotee/zoxide.vim" },
+	{
+		"nvim-telescope/telescope-fzf-native.nvim",
+		build = "cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release",
+	},
+	{ "jiangmiao/auto-pairs" },
+	-- {'euclio/vim-markdown-composer', build ='cargo build --release --locked'},
 
-require('lazy').setup({
-    {'venantius/vim-cljfmt'},
-    {'rcarriga/nvim-notify'},
-    {'MunifTanjim/nui.nvim'},
-    {'nvim-lua/plenary.nvim'},
-    {'folke/trouble.nvim'},
-    {'nvim-telescope/telescope.nvim'},
-    {'brenton-leighton/multiple-cursors.nvim'},
-    {'jackMort/ChatGPT.nvim'},
-    {'kdheepak/lazygit.nvim'},
-    {'voldikss/vim-floaterm'},
-    {'ahmedkhalf/project.nvim'},
-    {'Exafunction/codeium.vim'},
-    {'lewis6991/gitsigns.nvim'},
-    {'sindrets/diffview.nvim'},
-    {'folke/flash.nvim'},
-    {'Olical/nvim-local-fennel'},
-    {'Olical/aniseed'},
-    {'axelf4/vim-strip-trailing-whitespace'},
-    {'kyazdani42/nvim-web-devicons'},
-    {'nvim-treesitter/nvim-treesitter', run = ':TSUpdate'},
-    {'nvim-treesitter/nvim-treesitter-textobjects'},
-    {'neovim/nvim-lspconfig'},
-    {'kabouzeid/nvim-lspinstall'},
-    {'ms-jpq/coq_nvim', branch = 'coq'},
-    {'ms-jpq/coq.artifacts', branch = 'artifacts'},
-    {'ms-jpq/coq.thirdparty', branch = '3p'},
-    {'vim-syntastic/syntastic'},
-    {'rhysd/vim-grammarous'},
-    {'ntpeters/vim-better-whitespace'},
-    {'bling/vim-airline'},
-    {'vim-airline/vim-airline-themes'},
-    {'vim-scripts/dbext.vim'},
-    {'eraserhd/parinfer-rust', build = 'cargo build --release'},
-    {'haya14busa/incsearch.vim'},
-    {'tomtom/tcomment_vim'},
-    {'bling/vim-bufferline'},
-    {'mattn/emmet-vim'},
-    {'Yggdroot/indentLine'},
-    {'vimlab/split-term.vim'},
-    {'powerman/vim-plugin-AnsiEsc'},
-    {'RRethy/vim-hexokinase'},
-    {'roxma/vim-tmux-clipboard'},
-    {'roxma/nvim-yarp'},
-    {'davidgranstrom/nvim-markdown-preview'},
-    {'lambdalisue/suda.vim'},
-    {'nvim-telescope/telescope-fzy-native.nvim'},
-    {'junegunn/fzf.vim'},
-    {'nanotee/zoxide.vim'},
-    {'nvim-telescope/telescope-fzf-native.nvim', build = 'cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release'},
-    {'jiangmiao/auto-pairs'},
-    -- {'uorcalli/nvim-terminal.lua'},
-    {'euclio/vim-markdown-composer', build = 'BuildComposer'},
-    {'tpope/vim-dispatch'},
-    {'Olical/conjure'},
-    {'guns/vim-clojure-static'},
-    {'guns/vim-clojure-highlight' },
-    {'hiphish/rainbow-delimiters.nvim'},
-     {'stevearc/conform.nvim'},
-     { 'jnurmine/Zenburn' },
-     {'joshdick/onedark.vim' },
-     {'savq/melange-nvim'},
-     {'nvim-lua/popup.nvim'} ,
-     {'jacoborus/tender.vim'},
-     {'hood/popui.nvim' },
-     { 'vlime/vlime',  rtp  = 'vim/'},
-    {'tpope/vim-dispatch'},
-    {'radenling/vim-dispatch-neovim'},
-    {'clojure-vim/vim-jack-in'},{'mfussenegger/nvim-lint'},{'simnalamburt/vim-mundo'},
-    {'tpope/vim-dadbod'},{'kristijanhusak/vim-dadbod-ui'},{'kristijanhusak/vim-dadbod-completion'}
-                        ,
- {
-    "ethersync/ethersync",
-    config = function(plugin)
-        -- Load the plugin from a subfolder:
-        vim.opt.rtp:append(plugin.dir .. "/vim-plugin")
-        require("lazy.core.loader").packadd(plugin.dir .. "/vim-plugin")
-    end,
-    keys = { { "<leader>j", "<cmd>EthersyncJumpToCursor<cr>" } },
-    lazy = false,
-}
-
-  })
+	{ "tpope/vim-dispatch" },
+	{ "Olical/conjure" },
+	{ "guns/vim-clojure-static" },
+	{ "guns/vim-clojure-highlight" },
+	{ "hiphish/rainbow-delimiters.nvim" },
+	{ "stevearc/conform.nvim" },
+	{ "jnurmine/Zenburn" },
+	{ "joshdick/onedark.vim" },
+	{ "savq/melange-nvim" },
+	{ "nvim-lua/popup.nvim" },
+	{ "jacoborus/tender.vim" },
+	{ "hood/popui.nvim" },
+	{ "vlime/vlime", rtp = "vim/" },
+	{ "tpope/vim-dispatch" },
+	{ "radenling/vim-dispatch-neovim" },
+	{ "clojure-vim/vim-jack-in" },
+	{ "mfussenegger/nvim-lint" },
+	{ "simnalamburt/vim-mundo" },
+	{ "tpope/vim-dadbod" },
+	{ "kristijanhusak/vim-dadbod-ui" },
+	{ "kristijanhusak/vim-dadbod-completion" },
+	{
+		"ethersync/ethersync",
+		config = function(plugin)
+			-- Load the plugin from a subfolder:
+			vim.opt.rtp:append(plugin.dir .. "/vim-plugin")
+			require("lazy.core.loader").packadd(plugin.dir .. "/vim-plugin")
+		end,
+		keys = { { "<leader>j", "<cmd>EthersyncJumpToCursor<cr>" } },
+		lazy = false,
+	},
+})
 -- Settings
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
@@ -126,28 +147,27 @@ vim.o.updatetime = 250
 vim.o.completeopt = "menuone,noselect"
 vim.o.clipboard = "unnamedplus,unnamed"
 
-vim.o.autochdir=true
-vim.o.expandtab  = true
+vim.o.autochdir = true
+vim.o.expandtab = true
 vim.o.hidden = true
 vim.o.wrap = false
-vim.o.showmode  = false
+vim.o.showmode = false
 vim.o.timeout = false
 vim.o.swapfile = true
-vim.o.foldenable = false
+vim.o.foldenable = true
+-- vim.cmd([[ set formatoptions-=tc ]])
 vim.o.modeline = true
-vim.o.ruler= true
+vim.o.ruler = true
 vim.o.cursorline = true
-vim.o.laststatus=2
-vim.o.clipboard=unnamedplus -- "default register is clipboard register
-vim.o.wildignorecase =true -- "make cmdline completion ignore case
-vim.o.textwidth=0   -- " Hard-wrap long lines as you type them.
+vim.o.laststatus = 2
+vim.o.clipboard = unnamedplus -- "default register is clipboard register
+vim.o.wildignorecase = true -- "make cmdline completion ignore case
+vim.o.textwidth = 0 -- " Hard-wrap long lines as you type them.
 vim.o.signcolumn = yes
-vim.o.scrolloff=8
-vim.o.sidescrolloff=15
-vim.o.sidescroll=5
-vim.o.compatible  = false
-
-
+vim.o.scrolloff = 8
+vim.o.sidescrolloff = 15
+vim.o.sidescroll = 5
+vim.o.compatible = false
 
 -- Mouse
 vim.o.mouse = "a"
@@ -156,7 +176,6 @@ vim.o.mousemodel = "extend"
 
 -- Appearance
 vim.wo.number = true
-vim.o.wrap = true
 vim.o.termguicolors = true
 vim.cmd.colorscheme("melange")
 vim.o.list = true
@@ -167,66 +186,65 @@ vim.wo.signcolumn = "yes"
 
 vim.o.showmatch = true
 
-
 vim.o.errorbells = false
 vim.o.visualbell = false
-vim.o.tm=500
-vim.o.hlsearch=true
- -- Set auto nohlsearch
-vim.g['incsearch#auto_nohlsearch'] = 1
+vim.o.tm = 500
+vim.o.hlsearch = true
+-- Set auto nohlsearch
+vim.g["incsearch#auto_nohlsearch"] = 1
 
 -- Check time on focus gained
-vim.cmd('autocmd FocusGained * checktime')
+vim.cmd("autocmd FocusGained * checktime")
 
 -- Use <C-L> to clear the highlighting of :set hlsearch
-if vim.fn.maparg('<C-L>', 'n') == '' then
-    vim.api.nvim_set_keymap('n', '<C-L>', ':nohlsearch<CR><C-L>', {silent = true})
+if vim.fn.maparg("<C-L>", "n") == "" then
+	vim.api.nvim_set_keymap("n", "<C-L>", ":nohlsearch<CR><C-L>", { silent = true })
 end
 
 -- More natural splits
-vim.o.splitbelow = true  -- Horizontal split below current
-vim.o.splitright = true  -- Vertical split to right of current
+vim.o.splitbelow = true -- Horizontal split below current
+vim.o.splitright = true -- Vertical split to right of current
 
 -- Set hybrid toggle line numbers
 vim.wo.number = true
 vim.wo.relativenumber = false
 
 -- Filetype plugin on
-vim.cmd('filetype plugin on')
+vim.cmd("filetype plugin on")
 
 -- Syntax enable
-vim.cmd('syntax enable')
+vim.cmd("syntax enable")
 
 -- Preview autocomplete
-vim.o.completeopt = 'longest,menuone'
+vim.o.completeopt = "longest,menuone"
 
 -- Disable space, Q, and s mappings
-vim.api.nvim_set_keymap('n', '<SPACE>', '<Nop>', {})
-vim.api.nvim_set_keymap('n', 'Q', '<Nop>', {})
-vim.api.nvim_set_keymap('n', 's', '<Nop>', {})
+vim.api.nvim_set_keymap("n", "<SPACE>", "<Nop>", {})
+vim.api.nvim_set_keymap("n", "Q", "<Nop>", {})
+vim.api.nvim_set_keymap("n", "s", "<Nop>", {})
 
 -- Set leader keys
-vim.api.nvim_set_keymap('', '<leader>,', '<C-y>', {});
+vim.api.nvim_set_keymap("", "<leader>,", "<C-y>", {})
 
 -- Use escape to switch to normal mode in terminal
-vim.api.nvim_set_keymap('t', '<esc>', '<C-\\><C-N>', {})
+vim.api.nvim_set_keymap("t", "<esc>", "<C-\\><C-N>", {})
 
 -- Navigate buffers
-vim.api.nvim_set_keymap('n', ',n', ':bnext<CR>', {noremap = true})
-vim.api.nvim_set_keymap('n', ',p', ':bprevious<CR>', {noremap = true})
+vim.api.nvim_set_keymap("n", ",n", ":bnext<CR>", { noremap = true, silent = true })
+vim.api.nvim_set_keymap("n", ",p", ":bprevious<CR>", { noremap = true, silent = true })
 
 -- Colorizer settings
 vim.g.colorizer_maxlines = 1000
 
 -- Clojure check settings
-vim.g.neomake_clojure_enabled_makers = {'check'}
+vim.g.neomake_clojure_enabled_makers = { "check" }
 
 -- Set virtualedit
-vim.o.virtualedit = 'all'
+vim.o.virtualedit = "all"
 
 -- Undo file settings
 vim.o.undofile = true
-vim.o.undodir = '~/.vim/undo'
+vim.o.undodir = "/home/heefoo/.vim-undo"
 
 vim.cmd([[
 
@@ -436,8 +454,6 @@ let g:airline_left_sep='>'
 let g:airline_theme='badwolf'
 
 
-
-
 highlight Cursor guifg=white guibg= steelblue
 highlight iCursor guifg=white guibg= #DECAB0
 highlight CursorLine  ctermbg=black  guibg=#2B1B17
@@ -467,7 +483,6 @@ let g:LanguageClient_serverCommands = {
 
 
 
-
 highlight Conceal ctermfg=77
 
 highlight SpellBad ctermfg=224   ctermbg='NONE' gui=underline guibg='NONE' guisp=Red
@@ -476,164 +491,148 @@ set conceallevel=0
 
 ]])
 
+local coq = require("coq") -- add this
+require("lspconfig").postgres_lsp.setup({ coq.lsp_ensure_capabilities({}) })
+require("lspconfig").texlab.setup({ coq.lsp_ensure_capabilities({}) })
+require("lspconfig").pyright.setup({ coq.lsp_ensure_capabilities({}) })
+require("lspconfig").ccls.setup({ coq.lsp_ensure_capabilities({}) })
+require("lspconfig").rust_analyzer.setup({ coq.lsp_ensure_capabilities({}) })
+require("lspconfig").sqlls.setup({ coq.lsp_ensure_capabilities({}) })
 
-local coq = require "coq" -- add this
-require'lspconfig'.postgres_lsp.setup{ coq.lsp_ensure_capabilities{} }
-require'lspconfig'.texlab.setup{ coq.lsp_ensure_capabilities{} }
-require'lspconfig'.pyright.setup{ coq.lsp_ensure_capabilities{} }
-require'lspconfig'.ccls.setup{ coq.lsp_ensure_capabilities{} }
-require'lspconfig'.rust_analyzer.setup{coq.lsp_ensure_capabilities{}}
-require'lspconfig'.sqlls.setup{ coq.lsp_ensure_capabilities{} }
+require("coq_3p")({
+	{ src = "codeium", short_name = "COD" },
 
+	{ src = "vim_dadbod_completion", sort_name = "DB" },
+})
 
+vim.g.codeium_render = false
 
-require("coq_3p")
-{
-        { src = "codeium", short_name = "COD" },
-
-        {src ="vim_dadbod_completion",sort_name ="DB" }
-
-}
-
-vim.g.codeium_render = true
-
-vim.g.floaterm_width  = 0.9
+vim.g.floaterm_width = 0.9
 
 vim.g.floaterm_height = 0.9
 
-
-
-
-
-
 -- This module contains a number of default definitions
-local rainbow_delimiters = require 'rainbow-delimiters'
+local rainbow_delimiters = require("rainbow-delimiters")
 
 ---@type rainbow_delimiters.config
 vim.g.rainbow_delimiters = {
-    strategy = {
-        [''] = rainbow_delimiters.strategy['global'],
-        vim = rainbow_delimiters.strategy['local'],
-    },
-    query = {
-        [''] = 'rainbow-delimiters',
-        lua = 'rainbow-blocks',
-    },
-    priority = {
-        [''] = 110,
-        lua = 210,
-    },
-    highlight = {
-        'RainbowDelimiterRed',
-        'RainbowDelimiterYellow',
-        'RainbowDelimiterBlue',
-        'RainbowDelimiterOrange',
-        'RainbowDelimiterGreen',
-        'RainbowDelimiterViolet',
-        'RainbowDelimiterCyan',
-    },
+	strategy = {
+		[""] = rainbow_delimiters.strategy["global"],
+		vim = rainbow_delimiters.strategy["local"],
+	},
+	query = {
+		[""] = "rainbow-delimiters",
+		lua = "rainbow-blocks",
+	},
+	priority = {
+		[""] = 110,
+		lua = 210,
+	},
+	highlight = {
+		"RainbowDelimiterRed",
+		"RainbowDelimiterYellow",
+		"RainbowDelimiterBlue",
+		"RainbowDelimiterOrange",
+		"RainbowDelimiterGreen",
+		"RainbowDelimiterViolet",
+		"RainbowDelimiterCyan",
+	},
 }
 
-
-
-
-local nvim_lsp = require('lspconfig')
+local nvim_lsp = require("lspconfig")
 -- Use an on_attach function to only map the following keys
 -- after the language server attaches to the current buffer
 local on_attach = function(client, bufnr)
-  local function buf_set_keymap(...) vim.api.nvim_buf_set_keymap(bufnr, ...) end
-  local function buf_set_option(...) vim.api.nvim_buf_set_option(bufnr, ...) end
+	local function buf_set_keymap(...)
+		vim.api.nvim_buf_set_keymap(bufnr, ...)
+	end
+	local function buf_set_option(...)
+		vim.api.nvim_buf_set_option(bufnr, ...)
+	end
 
-  -- Enable completion triggered by <c-x><c-o>
-  buf_set_option('omnifunc', 'v:lua.vim.lsp.omnifunc')
+	-- Enable completion triggered by <c-x><c-o>
+	buf_set_option("omnifunc", "v:lua.vim.lsp.omnifunc")
 
-  -- Mappings.
-  local opts = { noremap=true, silent=true }
+	-- Mappings.
+	local opts = { noremap = true, silent = true }
 
-  -- See `:help vim.lsp.*` for documentation on any of the below functions
-  buf_set_keymap('n', 'gD', '<cmd>lua vim.lsp.buf.declaration()<CR>', opts)
-  buf_set_keymap('n', 'gd', '<cmd>lua vim.lsp.buf.definition()<CR>', opts)
-  buf_set_keymap('n', 'K', '<cmd>lua vim.lsp.buf.hover()<CR>', opts)
-  buf_set_keymap('n', 'gi', '<cmd>lua vim.lsp.buf.implementation()<CR>', opts)
-  buf_set_keymap('n', '<C-k>', '<cmd>lua vim.lsp.buf.signature_help()<CR>', opts)
-  buf_set_keymap('n', '<space>wa', '<cmd>lua vim.lsp.buf.add_workspace_folder()<CR>', opts)
-  buf_set_keymap('n', '<space>wr', '<cmd>lua vim.lsp.buf.remove_workspace_folder()<CR>', opts)
-  buf_set_keymap('n', '<space>wl', '<cmd>lua print(vim.inspect(vim.lsp.buf.list_workspace_folders()))<CR>', opts)
-  buf_set_keymap('n', '<space>D', '<cmd>lua vim.lsp.buf.type_definition()<CR>', opts)
-  buf_set_keymap('n', '<space>rn', '<cmd>lua vim.lsp.buf.rename()<CR>', opts)
-  buf_set_keymap('n', '<space>ca', '<cmd>lua vim.lsp.buf.code_action()<CR>', opts)
-  buf_set_keymap('n', 'gr', '<cmd>lua vim.lsp.buf.references()<CR>', opts)
+	-- See `:help vim.lsp.*` for documentation on any of the below functions
+	buf_set_keymap("n", "gD", "<cmd>lua vim.lsp.buf.declaration()<CR>", opts)
+	buf_set_keymap("n", "gd", "<cmd>lua vim.lsp.buf.definition()<CR>", opts)
+	buf_set_keymap("n", "K", "<cmd>lua vim.lsp.buf.hover()<CR>", opts)
+	buf_set_keymap("n", "gi", "<cmd>lua vim.lsp.buf.implementation()<CR>", opts)
+	buf_set_keymap("n", "<C-k>", "<cmd>lua vim.lsp.buf.signature_help()<CR>", opts)
+	buf_set_keymap("n", "<space>wa", "<cmd>lua vim.lsp.buf.add_workspace_folder()<CR>", opts)
+	buf_set_keymap("n", "<space>wr", "<cmd>lua vim.lsp.buf.remove_workspace_folder()<CR>", opts)
+	buf_set_keymap("n", "<space>wl", "<cmd>lua print(vim.inspect(vim.lsp.buf.list_workspace_folders()))<CR>", opts)
+	buf_set_keymap("n", "<space>D", "<cmd>lua vim.lsp.buf.type_definition()<CR>", opts)
+	buf_set_keymap("n", "<space>rn", "<cmd>lua vim.lsp.buf.rename()<CR>", opts)
+	buf_set_keymap("n", "<space>ca", "<cmd>lua vim.lsp.buf.code_action()<CR>", opts)
+	buf_set_keymap("n", "gr", "<cmd>lua vim.lsp.buf.references()<CR>", opts)
 
-  buf_set_keymap('n', '<space>e', '<cmd>lua vim.diagnostic.open_float()<CR>', opts)
-  buf_set_keymap('n', '[d', '<cmd>lua vim.diagnostic.goto_prev()<CR>', opts)
-  buf_set_keymap('n', ']d', '<cmd>lua vim.diagnostic.goto_next()<CR>', opts)
-  buf_set_keymap('n', '<space>q', '<cmd>lua vim.diagnostic.setloclist()<CR>', opts)
-  buf_set_keymap('n', '<space>f', '<cmd>lua vim.lsp.buf.formatting()<CR>', opts)
-
+	buf_set_keymap("n", "<space>e", "<cmd>lua vim.diagnostic.open_float()<CR>", opts)
+	buf_set_keymap("n", "[d", "<cmd>lua vim.diagnostic.goto_prev()<CR>", opts)
+	buf_set_keymap("n", "]d", "<cmd>lua vim.diagnostic.goto_next()<CR>", opts)
+	buf_set_keymap("n", "<space>q", "<cmd>lua vim.diagnostic.setloclist()<CR>", opts)
+	buf_set_keymap("n", "<space>f", "<cmd>lua vim.lsp.buf.formatting()<CR>", opts)
 end
 
 -- Use a loop to conveniently call 'setup' on multiple servers and
 -- map buffer local keybindings when the language server attaches
 
-local servers = { 'clojure_lsp'}
+local servers = { "clojure_lsp" }
 for _, lsp in ipairs(servers) do
-  nvim_lsp[lsp].setup {
-     coq.lsp_ensure_capabilities{} ,
-    on_attach = on_attach,
-    flags = {
-      debounce_text_changes = 15,
-    }
-  }
+	nvim_lsp[lsp].setup({
+		coq.lsp_ensure_capabilities({}),
+		on_attach = on_attach,
+		flags = {
+			debounce_text_changes = 15,
+		},
+	})
 end
 
 vim.cmd([[COQnow]])
 
+require("nvim-treesitter.configs").setup({
+	-- One of "all", "maintained" (parsers with maintainers), or a list of languages
+	ensure_installed = { "clojure", "lua", "rust", "java", "kotlin", "zig" },
 
+	-- Install languages synchronously (only applied to `ensure_installed`)
+	sync_install = false,
 
-require'nvim-treesitter.configs'.setup {
-  -- One of "all", "maintained" (parsers with maintainers), or a list of languages
-  ensure_installed = {"clojure", "lua", "rust",  "java",  "kotlin", "zig"}  ,
+	-- List of parsers to ignore installing
+	ignore_install = {},
 
-  -- Install languages synchronously (only applied to `ensure_installed`)
-  sync_install = false,
+	highlight = {
+		-- `false` will disable the whole extension
+		enable = true,
 
-  -- List of parsers to ignore installing
-  ignore_install = {  },
+		-- list of language that will be disabled
+		disable = {},
 
-  highlight = {
-    -- `false` will disable the whole extension
-    enable = true,
-
-    -- list of language that will be disabled
-    disable = {  },
-
-    additional_vim_regex_highlighting = false,
-  },
-}
+		additional_vim_regex_highlighting = false,
+	},
+})
 vim.cmd([[
-
 let g:vimtex_view_method = 'zathura'
-
 let g:syntastic_tex_checkers = ['lacheck']
-
 
 ]])
 
-
-require('telescope').setup {
-  extensions = {
-    fzf = {
-      fuzzy = true,                    -- false will only do exact matching
-      override_generic_sorter = true,  -- override the generic sorter
-      override_file_sorter = true,     -- override the file sorter
-      case_mode = "smart_case",        -- or "ignore_case" or "respect_case"
-                                       -- the default case_mode is "smart_case"
-    }
-  }
-}
+require("telescope").setup({
+	extensions = {
+		fzf = {
+			fuzzy = true, -- false will only do exact matching
+			override_generic_sorter = true, -- override the generic sorter
+			override_file_sorter = true, -- override the file sorter
+			case_mode = "smart_case", -- or "ignore_case" or "respect_case"
+			-- the default case_mode is "smart_case"
+		},
+	},
+})
 -- To get fzf loaded and working with telescope, you need to call
 -- load_extension, somewhere after setup function:
-require('telescope').load_extension('fzf')
+require("telescope").load_extension("fzf")
 
 vim.cmd([[
 
@@ -725,125 +724,124 @@ let g:dbs = {
 \ }
 ]])
 
-
-require('lint').linters_by_ft = {
-  clojure = {'clj-kondo',}
+require("lint").linters_by_ft = {
+	clojure = { "clj-kondo" },
 }
 
+require("gitsigns").setup({
+	signs = {
+		add = { text = "│" },
+		change = { text = "│" },
+		delete = { text = "_" },
+		topdelete = { text = "‾" },
+		changedelete = { text = "~" },
+		untracked = { text = "┆" },
+	},
+	signcolumn = true, -- Toggle with `:Gitsigns toggle_signs`
+	numhl = false, -- Toggle with `:Gitsigns toggle_numhl`
+	linehl = false, -- Toggle with `:Gitsigns toggle_linehl`
+	word_diff = false, -- Toggle with `:Gitsigns toggle_word_diff`
+	watch_gitdir = {
+		follow_files = true,
+	},
+	auto_attach = true,
+	attach_to_untracked = false,
+	current_line_blame = true, -- Toggle with `:Gitsigns toggle_current_line_blame`
+	current_line_blame_opts = {
+		virt_text = true,
+		virt_text_pos = "right_align", -- 'eol' | 'overlay' | 'right_align'
+		delay = 100,
+		ignore_whitespace = false,
+		virt_text_priority = 100,
+	},
+	current_line_blame_formatter = "  <author>, <author_time:%d-%m-%Y> - <summary>            ",
+	sign_priority = 6,
+	update_debounce = 100,
+	status_formatter = nil, -- Use default
+	max_file_length = 40000, -- Disable if file is longer than this (in lines)
+	preview_config = {
+		-- Options passed to nvim_open_win
+		border = "single",
+		style = "minimal",
+		relative = "cursor",
+		row = 0,
+		col = 1,
+	},
+	on_attach = function(bufnr)
+		local gs = package.loaded.gitsigns
 
-if vim.g.started_by_firenvim == true then
- vim.g.firenvim_config.localSettings['.*'] = {selector = 'textarea:not([rows="4"]):not([rows="2"]):not([rows="1"]):not([rows="0"]), textarea:not([type=search])' }
-end
+		local function map(mode, l, r, opts)
+			opts = opts or {}
+			opts.buffer = bufnr
+			vim.keymap.set(mode, l, r, opts)
+		end
 
+		-- Navigation
+		map("n", "]c", function()
+			if vim.wo.diff then
+				return "]c"
+			end
+			vim.schedule(function()
+				gs.next_hunk()
+			end)
+			return "<Ignore>"
+		end, { expr = true })
 
+		map("n", "[c", function()
+			if vim.wo.diff then
+				return "[c"
+			end
+			vim.schedule(function()
+				gs.prev_hunk()
+			end)
+			return "<Ignore>"
+		end, { expr = true })
 
-require('gitsigns').setup {
-        signs = {
-                add          = { text = '│' },
-                change       = { text = '│' },
-                delete       = { text = '_' },
-                topdelete    = { text = '‾' },
-                changedelete = { text = '~' },
-                untracked    = { text = '┆' },
-        },
-        signcolumn = true,  -- Toggle with `:Gitsigns toggle_signs`
-        numhl      = false, -- Toggle with `:Gitsigns toggle_numhl`
-        linehl     = false, -- Toggle with `:Gitsigns toggle_linehl`
-        word_diff  = false, -- Toggle with `:Gitsigns toggle_word_diff`
-        watch_gitdir = {
-                follow_files = true
-        },
-        auto_attach = true,
-        attach_to_untracked = false,
-        current_line_blame = true, -- Toggle with `:Gitsigns toggle_current_line_blame`
-        current_line_blame_opts = {
-                virt_text = true,
-                virt_text_pos = 'right_align', -- 'eol' | 'overlay' | 'right_align'
-                delay = 100,
-                ignore_whitespace = false,
-                virt_text_priority = 100,
-        },
-        current_line_blame_formatter = '  <author>, <author_time:%d-%m-%Y> - <summary>            ',
-        sign_priority = 6,
-        update_debounce = 100,
-        status_formatter = nil, -- Use default
-        max_file_length = 40000, -- Disable if file is longer than this (in lines)
-        preview_config = {
-                -- Options passed to nvim_open_win
-                border = 'single',
-                style = 'minimal',
-                relative = 'cursor',
-                row = 0,
-                col = 1
-        },
-        on_attach = function(bufnr)
-        local gs = package.loaded.gitsigns
+		-- Actions
+		map("n", "<leader>hs", gs.stage_hunk)
+		map("n", "<leader>hr", gs.reset_hunk)
+		map("v", "<leader>hs", function()
+			gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
+		end)
+		map("v", "<leader>hr", function()
+			gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
+		end)
+		map("n", "<leader>hS", gs.stage_buffer)
+		map("n", "<leader>hu", gs.undo_stage_hunk)
+		map("n", "<leader>hR", gs.reset_buffer)
+		map("n", "<leader>hp", gs.preview_hunk)
+		map("n", "<leader>hb", function()
+			gs.blame_line({ full = true })
+		end)
+		-- map('n', '<leader>tb', gs.toggle_current_line_blame)
+		map("n", "<leader>hd", gs.diffthis)
+		map("n", "<leader>hD", function()
+			gs.diffthis("~")
+		end)
+		map("n", "<leader>td", gs.toggle_deleted)
 
-        local function map(mode, l, r, opts)
-        opts = opts or {}
-        opts.buffer = bufnr
-        vim.keymap.set(mode, l, r, opts)
-        end
+		-- Text object
+		map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>")
+	end,
+})
 
-        -- Navigation
-        map('n', ']c', function()
-        if vim.wo.diff then return ']c' end
-                vim.schedule(function() gs.next_hunk() end)
-                return '<Ignore>'
-                end, {expr=true})
+require("project_nvim").setup({})
 
-                map('n', '[c', function()
-                if vim.wo.diff then return '[c' end
-                        vim.schedule(function() gs.prev_hunk() end)
-                        return '<Ignore>'
-                        end, {expr=true})
+local chatgpt_config = {
 
-                        -- Actions
-                        map('n', '<leader>hs', gs.stage_hunk)
-                        map('n', '<leader>hr', gs.reset_hunk)
-                        map('v', '<leader>hs', function() gs.stage_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
-                        map('v', '<leader>hr', function() gs.reset_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
-                        map('n', '<leader>hS', gs.stage_buffer)
-                        map('n', '<leader>hu', gs.undo_stage_hunk)
-                        map('n', '<leader>hR', gs.reset_buffer)
-                        map('n', '<leader>hp', gs.preview_hunk)
-                        map('n', '<leader>hb', function() gs.blame_line{full=true} end)
-                        -- map('n', '<leader>tb', gs.toggle_current_line_blame)
-                        map('n', '<leader>hd', gs.diffthis)
-                        map('n', '<leader>hD', function() gs.diffthis('~') end)
-                        map('n', '<leader>td', gs.toggle_deleted)
-
-                        -- Text object
-                        map({'o', 'x'}, 'ih', ':<C-U>Gitsigns select_hunk<CR>')
-                        end
-
-
+	api_key_cmd = 'cat /home/vainamietzsche/.config/nvim/openai_key" | echo',
+	openai_params = {
+		model = "gpt-3.5-turbo",
+		frequency_penalty = 0,
+		presence_penalty = 0,
+		max_tokens = 1500,
+		temperature = 0,
+		top_p = 1,
+		n = 1,
+	},
 }
-
-require("project_nvim").setup { }
-
-
-
-
-
-local chatgpt_config  = {
-
-        api_key_cmd = 'cat /home/vainamietzsche/.config/nvim/openai_key" | echo',
-        openai_params = {
-                model = "gpt-3.5-turbo",
-                frequency_penalty = 0,
-                presence_penalty = 0,
-                max_tokens = 1500,
-                temperature = 0,
-                top_p = 1,
-                n = 1,
-        }
-        }
-
 
 require("chatgpt").setup(chatgpt_config)
-
-
 
 vim.cmd([[
 
@@ -857,8 +855,6 @@ imap <C-x>   <Cmd>call codeium#Clear()<CR>
  nnoremap <silent> <C-L> :nohlsearch<CR><C-L>
 
 
-
-
 highlight clear GitSignsCurrentLineBlame
 highlight GitSignsCurrentLineBlame  guifg=#695517" guibg=#ffff00
 
@@ -870,29 +866,27 @@ hi DiffText     gui=none    guifg=NONE          guibg=#264348
 
 let g:clj_fmt_autosave = 0
 
- " Flash (s)
-nnoremap s :<cmd>lua require("flash").jump()<CR>
-xnoremap s :<cmd>lua require("flash").jump()<CR>
-onoremap s :<cmd>lua require("flash").jump()<CR>
-"
-" " Flash Treesitter (S)
-nnoremap S :<cmd>lua require("flash").treesitter()<CR>
-xnoremap S :<cmd>lua require("flash").treesitter()<CR>
-onoremap S :<cmd>lua require("flash").treesitter()<CR>
-"
-" " Remote Flash (r)
-onoremap r :<cmd>lua require("flash").remote()<CR>
-
-" " Treesitter Search (R)
-nnoremap R :<cmd>lua require("flash").treesitter_search()<CR>
-xnoremap R :<cmd>lua require("flash").treesitter_search()<CR>
-"
-" " Toggle Flash Search (<c-s>)
-cnoremap <c-s> <Esc>:lua require("flash").toggle()<CR>
-
 nnoremap + :res +5<CR>
 nnoremap - :res -5<CR>
 nnoremap <leader>+ <C-W>+
 nnoremap <leader>- <C-W>-
 
+  let g:mkdp_page_title = '${name}'
+
+  let g:mkdp_auto_start = 1
+
+  let g:mkdp_open_ip = '127.0.0.1'
+  let g:markdown_composer_browser = 'microsoft-edge'
+  let g:markdown_composer_external_renderer='pandoc -f markdown -t html'
+""  -- let g:mkdp_browserfunc = ''\
+
+command -range=% -nargs=* Num2words r!sbcl --noinform --eval '(format nil "~R" <args>)' --eval '(quit)'<CR>
+function OpenMarkdownPreview (url)
+  execute "silent ! chromium --new-window " . a:url
+  endfunction
+  let g:mkdp_browserfunc = 'OpenMarkdownPreview'
+  let g:mkdp_auto_start = 0
+  let g:mkdp_open_to_the_world = 0
 ]])
+
+

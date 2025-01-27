@@ -1,6 +1,4 @@
-set rtp+=~/.vim
-
-call plug#begin('~/.vim/plugged')
+call plug#begin()
 
 function! BuildComposer(info)
   if a:info.status != 'unchanged' || a:info.force
@@ -30,20 +28,35 @@ endfunction
 
 "Dependencies
 
+<<<<<<< HEAD
 Plug  'rcarriga/nvim-notify'
 Plug  'folke/noice.nvim'
+=======
+Plug 'venantius/vim-cljfmt'
+
+Plug  'rcarriga/nvim-notify'
+" Plug  'folke/noice.nvim'
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 Plug 'MunifTanjim/nui.nvim',
 Plug 'nvim-lua/plenary.nvim'
 Plug 'folke/trouble.nvim'
 Plug 'nvim-telescope/telescope.nvim'
+<<<<<<< HEAD
 Plug         'brenton-leighton/multiple-cursors.nvim'
+=======
+Plug 'brenton-leighton/multiple-cursors.nvim'
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 
 Plug 'jackMort/ChatGPT.nvim'
 
 Plug 'kdheepak/lazygit.nvim'
 Plug 'nvim-lua/plenary.nvim'
 Plug 'voldikss/vim-floaterm'
+<<<<<<< HEAD
 Plug 'dgagn/diagflow.nvim'
+=======
+" Plug 'dgagn/diagflow.nvim'
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 
 Plug 'ahmedkhalf/project.nvim'
 
@@ -56,9 +69,15 @@ Plug 'Exafunction/codeium.vim'
 
 Plug 'lewis6991/gitsigns.nvim'
 " Plug 'f-person/git-blame.nvim'
+<<<<<<< HEAD
 Plug 'sindrets/diffview.nvim'     
 
 Plug 'ggandor/leap.nvim'
+=======
+Plug 'sindrets/diffview.nvim'
+
+Plug "folke/flash.nvim"
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 "Public
 
 Plug 'Olical/nvim-local-fennel'
@@ -125,6 +144,8 @@ Plug 'nvim-telescope/telescope.nvim'
 Plug 'dawsers/telescope-floaterm.nvim'
 
 Plug 'junegunn/fzf.vim'
+Plug 'nvim-telescope/telescope-fzf-native.nvim', { 'do': 'cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release' }
+
 Plug 'nanotee/zoxide.vim'
 
 
@@ -163,7 +184,6 @@ Plug 'junegunn/seoul256.vim'
 Plug 'mkarmona/colorsbox'
 Plug 'sheerun/vim-wombat-scheme'
 Plug 'twerth/ir_black'
-Plug 'arcticicestudio/nord-vim', { 'branch': 'develop' }
 " Formater
 Plug 'stevearc/conform.nvim'
 
@@ -232,6 +252,7 @@ call plug#end()
 lua << EOF
 local coq = require "coq" -- add this
 
+<<<<<<< HEAD
 require('lspconfig.configs').postgres_lsp = {
   default_config = {
     name = 'postgres_lsp',
@@ -241,6 +262,17 @@ require('lspconfig.configs').postgres_lsp = {
   }
 }
 
+=======
+---require('lspconfig.configs').postgres_lsp = {
+---  default_config = {
+---    name = 'postgres_lsp',
+---    cmd = {'postgres_lsp'},
+---    filetypes = {'sql'},
+---    single_file_support = true,
+---  }
+---}
+---
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 -- require'lspconfig'.clojure_lsp.setup{ coq.lsp_ensure_capabilities{} }
 require'lspconfig'.postgres_lsp.setup{ coq.lsp_ensure_capabilities{} }
 require'lspconfig'.texlab.setup{ coq.lsp_ensure_capabilities{} }
@@ -282,7 +314,8 @@ set cc=80
 
 "Font
 " set guifont=Monaco:h18
-set mouse=c
+"set mouse=c
+set mouse+=a
 " Space Mono
 " Many settings
 
@@ -387,11 +420,11 @@ set completeopt=longest,menuone
 
 
 "Resize splits
-map + <C-w>>
-map - <C-w><
-map <leader>+ <C-w>+
-map <leader>- <C-w>-
-
+"map + <C-w>>
+"map - <C-w><
+" map <leader>+ <C-w>+
+" map <leader>- <C-w>-
+"
 "Move throught splits
 
 
@@ -492,7 +525,7 @@ command -range=% -nargs=* Sp execute "normal mp" | <line1>,<line2>!perl -p -e  <
 
 command -range -nargs=1 S1 call s:Substitute(<line1>, <line2>, <q-args>)
 
-command Fclj  %!zprint '{:style :indent-only}'  
+command Fclj  %!zprint '{:style :indent-only}'
 
 ":%!jq
 
@@ -768,14 +801,18 @@ dig l;         0955
 
 nnoremap + :res +5<CR>
 nnoremap - :res -5<CR>
+nnoremap <leader>+ <C-W>+
+ nnoremap <leader>- <C-W>-
+
+
 let  g:AutoPairs= {'(':')', '[':']', '{':'}','"':'"',  '```':'```', '"""':'"""', "'''":"'''" }
+
 
 
 
 
 let g:LanguageClient_serverCommands = {
 \ 'rust': ['rust-analyzer'],
- \ 'sql': ['postgres_lsp'],
 \ }
 
 
@@ -787,12 +824,6 @@ highlight SpellBad ctermfg=224   ctermbg='NONE' gui=underline guibg='NONE' guisp
 
 set conceallevel=0
 
-"lua << EOF
-"
-"local neogit = require('neogit')
-"neogit.setup {}
-"
-"EOF
 
 
 
@@ -835,7 +866,11 @@ end
 -- Use a loop to conveniently call 'setup' on multiple servers and
 -- map buffer local keybindings when the language server attaches
 
+<<<<<<< HEAD
 local servers = { 'clojure_lsp', 'postgres_lsp' }
+=======
+local servers = { 'clojure_lsp'}
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 for _, lsp in ipairs(servers) do
   nvim_lsp[lsp].setup {
      coq.lsp_ensure_capabilities{} ,
@@ -886,15 +921,32 @@ let g:vimtex_view_method = 'zathura'
 let g:syntastic_tex_checkers = ['lacheck']
 
 lua <<EOF
+
 require('telescope').setup {
-    extensions = {
-        fzy_native = {
-            override_generic_sorter = false,
-            override_file_sorter = true,
-        }
+  extensions = {
+    fzf = {
+      fuzzy = true,                    -- false will only do exact matching
+      override_generic_sorter = true,  -- override the generic sorter
+      override_file_sorter = true,     -- override the file sorter
+      case_mode = "smart_case",        -- or "ignore_case" or "respect_case"
+                                       -- the default case_mode is "smart_case"
     }
+  }
 }
-require('telescope').load_extension('fzy_native')
+-- To get fzf loaded and working with telescope, you need to call
+-- load_extension, somewhere after setup function:
+require('telescope').load_extension('fzf')
+
+
+--require('telescope').setup {
+--    extensions = {
+--        fzy_native = {
+--            override_generic_sorter = false,
+--            override_file_sorter = true,
+--        }
+--    }
+--}
+--require('telescope').load_extension('fzy_native')
 
  -- these are all the default values
 
@@ -1068,6 +1120,7 @@ let g:dbs = {
 lua  <<EOF
 
 require('gitsigns').setup {
+<<<<<<< HEAD
   signs = {
     add          = { text = '│' },
     change       = { text = '│' },
@@ -1111,51 +1164,95 @@ require('gitsigns').setup {
   },
    on_attach = function(bufnr)
     local gs = package.loaded.gitsigns
+=======
+        signs = {
+                add          = { text = '│' },
+                change       = { text = '│' },
+                delete       = { text = '_' },
+                topdelete    = { text = '‾' },
+                changedelete = { text = '~' },
+                untracked    = { text = '┆' },
+        },
+        signcolumn = true,  -- Toggle with `:Gitsigns toggle_signs`
+        numhl      = false, -- Toggle with `:Gitsigns toggle_numhl`
+        linehl     = false, -- Toggle with `:Gitsigns toggle_linehl`
+        word_diff  = false, -- Toggle with `:Gitsigns toggle_word_diff`
+        watch_gitdir = {
+                follow_files = true
+        },
+        auto_attach = true,
+        attach_to_untracked = false,
+        current_line_blame = true, -- Toggle with `:Gitsigns toggle_current_line_blame`
+        current_line_blame_opts = {
+                virt_text = true,
+                virt_text_pos = 'right_align', -- 'eol' | 'overlay' | 'right_align'
+                delay = 100,
+                ignore_whitespace = false,
+                virt_text_priority = 100,
+        },
+        current_line_blame_formatter = '  <author>, <author_time:%d-%m-%Y> - <summary>            ',
+        sign_priority = 6,
+        update_debounce = 100,
+        status_formatter = nil, -- Use default
+        max_file_length = 40000, -- Disable if file is longer than this (in lines)
+        preview_config = {
+                -- Options passed to nvim_open_win
+                border = 'single',
+                style = 'minimal',
+                relative = 'cursor',
+                row = 0,
+                col = 1
+        },
+        on_attach = function(bufnr)
+        local gs = package.loaded.gitsigns
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 
-    local function map(mode, l, r, opts)
-      opts = opts or {}
-      opts.buffer = bufnr
-      vim.keymap.set(mode, l, r, opts)
-    end
+        local function map(mode, l, r, opts)
+        opts = opts or {}
+        opts.buffer = bufnr
+        vim.keymap.set(mode, l, r, opts)
+        end
 
-    -- Navigation
-    map('n', ']c', function()
-      if vim.wo.diff then return ']c' end
-      vim.schedule(function() gs.next_hunk() end)
-      return '<Ignore>'
-    end, {expr=true})
+        -- Navigation
+        map('n', ']c', function()
+        if vim.wo.diff then return ']c' end
+                vim.schedule(function() gs.next_hunk() end)
+                return '<Ignore>'
+                end, {expr=true})
 
-    map('n', '[c', function()
-      if vim.wo.diff then return '[c' end
-      vim.schedule(function() gs.prev_hunk() end)
-      return '<Ignore>'
-    end, {expr=true})
+                map('n', '[c', function()
+                if vim.wo.diff then return '[c' end
+                        vim.schedule(function() gs.prev_hunk() end)
+                        return '<Ignore>'
+                        end, {expr=true})
 
-    -- Actions
-    map('n', '<leader>hs', gs.stage_hunk)
-    map('n', '<leader>hr', gs.reset_hunk)
-    map('v', '<leader>hs', function() gs.stage_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
-    map('v', '<leader>hr', function() gs.reset_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
-    map('n', '<leader>hS', gs.stage_buffer)
-    map('n', '<leader>hu', gs.undo_stage_hunk)
-    map('n', '<leader>hR', gs.reset_buffer)
-    map('n', '<leader>hp', gs.preview_hunk)
-    map('n', '<leader>hb', function() gs.blame_line{full=true} end)
-    -- map('n', '<leader>tb', gs.toggle_current_line_blame)
-    map('n', '<leader>hd', gs.diffthis)
-    map('n', '<leader>hD', function() gs.diffthis('~') end)
-    map('n', '<leader>td', gs.toggle_deleted)
+                        -- Actions
+                        map('n', '<leader>hs', gs.stage_hunk)
+                        map('n', '<leader>hr', gs.reset_hunk)
+                        map('v', '<leader>hs', function() gs.stage_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
+                        map('v', '<leader>hr', function() gs.reset_hunk {vim.fn.line('.'), vim.fn.line('v')} end)
+                        map('n', '<leader>hS', gs.stage_buffer)
+                        map('n', '<leader>hu', gs.undo_stage_hunk)
+                        map('n', '<leader>hR', gs.reset_buffer)
+                        map('n', '<leader>hp', gs.preview_hunk)
+                        map('n', '<leader>hb', function() gs.blame_line{full=true} end)
+                        -- map('n', '<leader>tb', gs.toggle_current_line_blame)
+                        map('n', '<leader>hd', gs.diffthis)
+                        map('n', '<leader>hD', function() gs.diffthis('~') end)
+                        map('n', '<leader>td', gs.toggle_deleted)
 
-    -- Text object
-    map({'o', 'x'}, 'ih', ':<C-U>Gitsigns select_hunk<CR>')
-  end
+                        -- Text object
+                        map({'o', 'x'}, 'ih', ':<C-U>Gitsigns select_hunk<CR>')
+                        end
 
 
 }
+
 require("project_nvim").setup { }
 
 
 
+<<<<<<< HEAD
 require('diagflow').setup({
     enable = true,
     max_width = 60,  -- The maximum width of the diagnostic messages
@@ -1192,6 +1289,28 @@ require('diagflow').setup({
 
 require('leap').create_default_mappings()
 --  require('telescope').load_extension('projects')
+=======
+
+
+local chatgpt_config  = {
+
+        api_key_cmd = 'cat /home/vainamietzsche/.config/nvim/openai_key" | echo',
+        openai_params = {
+                model = "gpt-3.5-turbo",
+                frequency_penalty = 0,
+                presence_penalty = 0,
+                max_tokens = 1500,
+                temperature = 0,
+                top_p = 1,
+                n = 1,
+        }
+        }
+
+
+require("chatgpt").setup(chatgpt_config)
+
+
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)
 
 
 
@@ -1253,3 +1372,34 @@ imap <C-x>   <Cmd>call codeium#Clear()<CR>
 highlight clear GitSignsCurrentLineBlame
 highlight GitSignsCurrentLineBlame  guifg=#695517" guibg=#ffff00
 
+<<<<<<< HEAD
+=======
+hi DiffAdd      gui=none    guifg=NONE          guibg=#3b3c36
+hi DiffChange   gui=none    guifg=#B5A586       guibg=#2F4F4F
+hi DiffDelete   gui=bold    guifg=#490808       guibg=#a52a2a
+hi DiffText     gui=none    guifg=NONE          guibg=#264348
+
+
+let g:clj_fmt_autosave = 0
+
+ " Flash (s)
+nnoremap s :<cmd>lua require("flash").jump()<CR>
+xnoremap s :<cmd>lua require("flash").jump()<CR>
+onoremap s :<cmd>lua require("flash").jump()<CR>
+"
+" " Flash Treesitter (S)
+nnoremap S :<cmd>lua require("flash").treesitter()<CR>
+xnoremap S :<cmd>lua require("flash").treesitter()<CR>
+onoremap S :<cmd>lua require("flash").treesitter()<CR>
+"
+" " Remote Flash (r)
+onoremap r :<cmd>lua require("flash").remote()<CR>
+
+" " Treesitter Search (R)
+nnoremap R :<cmd>lua require("flash").treesitter_search()<CR>
+xnoremap R :<cmd>lua require("flash").treesitter_search()<CR>
+"
+" " Toggle Flash Search (<c-s>)
+cnoremap <c-s> <Esc>:lua require("flash").toggle()<CR>
+
+>>>>>>> d5fd51a (Tue Jul 30 10:31:12 EEST 2024)

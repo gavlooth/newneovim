@@ -98,21 +98,23 @@ require("lazy").setup({
   version = "*",  -- Use the latest tagged version
   opts = {},  -- This causes the plugin setup function to be called
   keys = {
-    {"<C-j>", "<Cmd>ultipleCursorsAddDown<CR>", mode = {"n", "x"}, desc = "Add cursor and move down"},
-    {"<C-k>", "<Cmd>ultipleCursorsAddUp<CR>", mode = {"n", "x"}, desc = "Add cursor and move up"},
-    -- {"<C-l>", "<Cmd>ultipleCursorsLockToggle<CR>", mode = {"n", "x"}, desc = "Toggle locking virtual cursors"},
-    {"<C-Up>", "<Cmd>ultipleCursorsAddUp<CR>", mode = {"n", "i", "x"}, desc = "Add cursor and move up"},
-    {"<C-Down>", "<Cmd>ultipleCursorsAddDown<CR>", mode = {"n", "i", "x"}, desc = "Add cursor and move down"},
+    {"<C-j>", "<Cmd>MultipleCursorsAddDown<CR>", mode = {"n", "x"}, desc = "Add cursor and move down"},
+    {"<C-k>", "<Cmd>MultipleCursorsAddUp<CR>", mode = {"n", "x"}, desc = "Add cursor and move up"},
+    -- {"<C-l>", "<Cmd>MultipleCursorsLockToggle<CR>", mode = {"n", "x"}, desc = "Toggle locking virtual cursors"},
+    {"<C-Up>", "<Cmd>MultipleCursorsAddUp<CR>", mode = {"n", "i", "x"}, desc = "Add cursor and move up"},
+    {"<C-Down>", "<Cmd>MultipleCursorsAddDown<CR>", mode = {"n", "i", "x"}, desc = "Add cursor and move down"},
 
-    {"<C-Leftouse>", "<Cmd>ultipleCursorsouseAddDelete<CR>", mode = {"n", "i"}, desc = "Add or remove cursor"},
+    {"<C-Leftouse>", "<Cmd>MultipleCursorsouseAddDelete<CR>", mode = {"n", "i"}, desc = "Add or remove cursor"},
 
-    {"<Leader>a", "<Cmd>ultipleCursorsAddatches<CR>", mode = {"n", "x"}, desc = "Add cursors to cword"},
-    {"<Leader>A", "<Cmd>ultipleCursorsAddatchesV<CR>", mode = {"n", "x"}, desc = "Add cursors to cword in previous area"},
+    {"<Leader>a", "<Cmd>MultipleCursorsAddmatches<CR>", mode = {"n", "x"}, desc = "Add cursors to cword"},
+    {"<Leader>A", "<Cmd>MultipleCursorsAddmatchesV<CR>", mode = {"n", "x"}, desc = "Add cursors to cword in previous area"},
 
-    {"<Leader>d", "<Cmd>ultipleCursorsAddJumpNextatch<CR>", mode = {"n", "x"}, desc = "Add cursor and jump to next cword"},
-    {"<Leader>D", "<Cmd>ultipleCursorsJumpNextatch<CR>", mode = {"n", "x"}, desc = "Jump to next cword"},
+    {"<Leader>d", "<Cmd>MultipleCursorsAddJumpNextmatch<CR>", mode = {"n", "x"}, desc = "Add cursor and jump to next cword"},
+    {"<Leader>D", "<Cmd>MultipleCursorsJumpNextmatch<CR>", mode = {"n", "x"}, desc = "Jump to next cword"},
 
-    {"<Leader>l", "<Cmd>ultipleCursorsLock<CR>", mode = {"n", "x"}, desc = "Lock virtual cursors"},
+    {"<Leader>l", "<Cmd>MultipleCursorsLock<CR>", mode = {"n", "x"}, desc = "Lock virtual cursors"},
+
+    {"<C-l>l", "<Cmd>MultipleCursorsLock<CR>", mode = {"n", "x"}, desc = "Lock virtual cursors"},
   },
 },
 
@@ -809,6 +811,108 @@ require("lint").linters_by_ft = {
 
 require("project_nvim").setup({})
 
+require('gitsigns').setup{
+  signs = {
+    add          = { text = '┃' },
+    change       = { text = '┃' },
+    delete       = { text = '_' },
+    topdelete    = { text = '‾' },
+    changedelete = { text = '~' },
+    untracked    = { text = '┆' },
+  },
+ signs_staged = {
+    add          = { text = '┃' },
+    change       = { text = '┃' },
+    delete       = { text = '_' },
+    topdelete    = { text = '‾' },
+    changedelete = { text = '~' },
+    untracked    = { text = '┆' },
+  },
+  signs_staged_enable = true,
+  signcolumn = true,  -- Toggle with `:Gitsigns toggle_signs`
+  numhl      = false, -- Toggle with `:Gitsigns toggle_numhl`
+  linehl     = false, -- Toggle with `:Gitsigns toggle_linehl`
+  word_diff  = false, -- Toggle with `:Gitsigns toggle_word_diff`
+  watch_gitdir = {
+    follow_files = true
+  },
+  auto_attach = true,
+  attach_to_untracked = false,
+  current_line_blame = true,
+  current_line_blame_opts = {
+    virt_text = true,
+    virt_text_pos = 'eol', -- 'eol' | 'overlay' | 'right_align'
+    delay = 1000,
+    ignore_whitespace = false,
+    virt_text_priority = 100,
+    use_focus = true,
+  }, 
+  on_attach = function(bufnr)
+    local gitsigns = require('gitsigns')
+
+    local function map(mode, l, r, opts)
+      opts = opts or {}
+      opts.buffer = bufnr
+      vim.keymap.set(mode, l, r, opts)
+    end
+
+    -- Navigation
+    map('n', ']c', function()
+      if vim.wo.diff then
+        vim.cmd.normal({']c', bang = true})
+      else
+        gitsigns.nav_hunk('next')
+      end
+    end)
+
+    map('n', '[c', function()
+      if vim.wo.diff then
+        vim.cmd.normal({'[c', bang = true})
+      else
+        gitsigns.nav_hunk('prev')
+      end
+    end)
+
+    -- Actions
+    map('n', '<leader>hs', gitsigns.stage_hunk)
+    map('n', '<leader>hr', gitsigns.reset_hunk)
+
+    map('v', '<leader>hs', function()
+      gitsigns.stage_hunk({ vim.fn.line('.'), vim.fn.line('v') })
+    end)
+
+    map('v', '<leader>hr', function()
+      gitsigns.reset_hunk({ vim.fn.line('.'), vim.fn.line('v') })
+    end)
+
+    map('n', '<leader>hS', gitsigns.stage_buffer)
+    map('n', '<leader>hR', gitsigns.reset_buffer)
+    map('n', '<leader>hp', gitsigns.preview_hunk)
+    map('n', '<leader>hi', gitsigns.preview_hunk_inline)
+
+    map('n', '<leader>hb', function()
+      gitsigns.blame_line({ full = true })
+    end)
+
+    map('n', '<leader>hd', gitsigns.diffthis)
+
+    map('n', '<leader>hD', function()
+      gitsigns.diffthis('~')
+    end)
+
+    map('n', '<leader>hQ', function() gitsigns.setqflist('all') end)
+    map('n', '<leader>hq', gitsigns.setqflist)
+
+    -- Toggles
+    map('n', '<leader>tb', gitsigns.toggle_current_line_blame)
+    map('n', '<leader>td', gitsigns.toggle_deleted)
+    map('n', '<leader>tw', gitsigns.toggle_word_diff)
+
+    -- Text object
+    map({'o', 'x'}, 'ih', gitsigns.select_hunk)
+  end
+}
+
 
 -- local chatgpt_config = {
 --
@@ -825,7 +929,7 @@ require("project_nvim").setup({})
 -- }
 
 -- require("chatgpt").setup(chatgpt_config)
-require('gitsigns').setup()
+
 vim.cmd([[
 
 let g:codeium_no_map_tab=1
@@ -858,8 +962,7 @@ let g:mkdp_page_title = '${name}'
 let g:mkdp_auto_start = 1
 
 "let g:mkdp_open_ip = '127.0.0.1'
-"let g:markdown_composer_browser = 'google'
-let g:markdown_composer_external_renderer='pandoc -f markdown+fenced_divs -t html'
+" let g:markdown_composer_browser = 'firefox'
 
 "let g:mkdp_browser = 'wslview'
 
@@ -908,7 +1011,8 @@ nnoremap <F5> :let _s=@/<Bar>:%s/\s\+$//e<Bar>:let @/=_s<Bar><CR>
 "" The following is the new error format
 "let g:gnat.Error_Format .= '%f:%l:%c: %m'
 
-let g:markdown_composer_external_renderer='pandoc -f markdown+fenced_divs -t html'
+let g:markdown_composer_external_renderer='pandoc -f markdown+fenced_divs  --embed-resources --lua-filter /home/heefoo/.local/share/pandoc/filters/diagram/diagram.lua -t html'
+" let g:markdown_composer_external_renderer='pandoc -f markdown+fenced_divs -t html'
 set virtualedit=all
 ]])
 
@@ -938,8 +1042,12 @@ vim.g.dbs = {
 
   { name = 'customer_one', url = 'postgresql://postgres:sa@127.0.0.1:5432/customer-one' },
 
+  { name = 'smart_genie', url = 'postgresql://genie:genie1234@127.0.0.1:5432/genie' },
+
   { name = 'biotz_webapp_dev_admin', url = 'postgresql://postgres:sa@127.0.0.1:5432/biotz-platform' }
 }
+
+
 
 vim.api.nvim_set_keymap("n", "<leader>mp", "<Cmd>arkdownPreview<CR>",{noremap=true, silent=false})
 
@@ -967,8 +1075,6 @@ require('peek').setup({
                             -- that has to pass before starting new render
 
                           })
-
-
 
 
 

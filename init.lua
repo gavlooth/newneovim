@@ -14,6 +14,8 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
+-- vim.g.conjure_log_blacklist = ["up", "ret", "load-file"] 
+
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
@@ -1009,6 +1011,7 @@ require('peek').setup({
 	-- },
 -- }
 --
+
 vim.cmd([[
 let g:codeium_no_map_tab=1
 imap <script><silent><nowait><expr> <C-g> codeium#Accept()
@@ -1058,4 +1061,42 @@ nnoremap <F5> :let _s=@/<Bar>:%s/\s\+$//e<Bar>:let @/=_s<Bar><CR>
 
 let g:markdown_composer_external_renderer='pandoc -f markdown+fenced_divs --embed-resources --lua-filter /home/heefoo/.local/share/pandoc/filters/diagram/diagram.lua -t html'
 set virtualedit=all
+
+set nowrap
 ]])
+
+ -- Disable log file persistence
+-- Configure log buffers to be proper scratch buffers
+--
+--
+--
+ -- Disable all Conjure file I/O for logs
+-- Disable file I/O for Conjure logs
+vim.g.conjure_log_disable_io = true
+vim.g.conjure_log_blacklist = {"up", "ret", "load-file", "eval", "doc"}
+
+-- Configure buffers without renaming them
+vim.api.nvim_create_autocmd("BufNew", {
+  pattern = "conjure-log-*",
+  callback = function(args)
+    -- Only apply settings once
+    if vim.bo[args.buf].buftype == "" then
+      vim.bo[args.buf].buftype = "nofile"
+      vim.bo[args.buf].bufhidden = "wipe"
+      vim.bo[args.buf].swapfile = false
+      vim.bo[args.buf].undofile = false
+    end
+  end
+})
+
+-- Clean up buffers when they lose focus
+vim.api.nvim_create_autocmd("BufLeave", {
+  pattern = "conjure-log-*",
+  callback = function(args)
+    if vim.api.nvim_buf_is_valid(args.buf) then
+      vim.api.nvim_buf_delete(args.buf, {force = true})
+    end
+  end
+})
+
+

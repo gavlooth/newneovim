@@ -19,15 +19,39 @@ vim.opt.rtp:prepend(lazypath)
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
-vim.g.python3_host_prog = '/home/heefoo/.local/share/miniforge3/envs/neovim/bin/python3'
+vim.g.python3_host_prog = '/usr/bin/python3'
 
 require("lazy").setup({
 	-- Utility plugins
 	{'jbyuki/venn.nvim', desc = 'Visualize code structure as Venn diagrams'},
 	{'nvim-lua/plenary.nvim', desc = 'Lua utility functions for Neovim plugins'},
-	{'MunifTanjim/nui.nvim', desc = 'UI library for creating interactive elements'},
+  -- Lazy
+-- {
+--   "jackMort/ChatGPT.nvim",
+--     event = "VeryLazy",
+--     config = function()
+--       require("chatgpt").setup()
+--     end,
+--     dependencies = {
+--       "MunifTanjim/nui.nvim",
+--
+--   {
+--     "chomosuke/typst-preview.nvim",
+--     ft = "typst",
+--     version = "1.*",
+--     opts={
+--       debug      = true,
+--   },
+--     build = function() require "typst-preview".update() end,
+--   },
+--       "nvim-lua/plenary.nvim",
+--       "folke/trouble.nvim", -- optional
+--       "nvim-telescope/telescope.nvim"
+--     }
+-- } ,
+  {'MunifTanjim/nui.nvim', desc = 'UI library for creating interactive elements'},
 	{'rcarriga/nvim-notify', desc = 'Fancy notifications for Neovim'},
-	{'nvim-telescope/telescope.nvim', tag = 'toggleable', desc = 'Fuzzy finder'},
+	-- {'nvim-telescope/telescope.nvim', tag = 'toggleable', desc = 'Fuzzy finder'},
 	-- {'junegunn/fzf.vim', lazy = false, desc = 'Fuzzy finder integration with fzf'}, -- Added fzf.vim
 	{ 'nvim-telescope/telescope-fzf-native.nvim', build = 'cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release' },
 	{'kdheepak/lazygit.nvim', desc = 'Git client within Neovim'},
@@ -39,7 +63,23 @@ require("lazy").setup({
 	{'RRethy/vim-hexokinase', desc = 'Color code highlighting'},
 	{'roxma/vim-tmux-clipboard', desc = 'Tmux clipboard integration'},
 	{'roxma/nvim-yarp', desc = 'Yet Another Remote Plugin library'},
-	{'lambdalisue/suda.vim', desc = 'Run commands with sudo'},
+{
+    "kiddos/gemini.nvim",
+    -- event = "VeryLazy", -- Or as needed
+    config = function()
+      -- Ensure you have 'pip install google-generativeai'
+      vim.g.gemini_api_key = os.getenv("GOOGLE_GEMINI_API_KEY") -- Example: set your API key via an environment variable
+      -- or use the plugin's specific setup function if it has one:
+      -- require("gemini").setup({
+        --   api_key = os.getenv("GOOGLE_GEMINI_API_KEY"),
+        --   -- other plugin-specific options
+        -- })
+      end,
+      -- dependencies = { ... }, -- If any
+      cmd = { "Gemini", "GeminiChat", "GeminiCode" }, -- Example commands, check plugin docs
+      desc = "Google Gemini in Neovim"
+    },
+    {'lambdalisue/suda.vim', desc = 'Run commands with sudo'},
 	-- {'elihunter173/osaka.nvim', lazy = true, desc = 'Modern and minimal statusline (consider replacing vim-airline)'},
 
 	-- Language support
@@ -189,49 +229,40 @@ require("lazy").setup({
 	},
 
 	-- Note-taking
-	{
-		"zk-org/zk-nvim",
-		config = function()
-			require("zk").setup({
-				picker="telescope"
-			})
-		end,
-		desc = 'Zettelkasten note-taking',
-	},
+	-- {
+	-- 	"zk-org/zk-nvim",
+	-- 	config = function()
+	-- 		require("zk").setup({
+	-- 			picker="telescope"
+	-- 		})
+	-- 	end,
+	-- 	desc = 'Zettelkasten note-taking',
+	-- },
+   
+{
+  "Exafunction/codeium.vim",
+  event = "InsertEnter",
+  config = function()
+    -- turn off the built-in Tab mapping, enable auto ghost-text
+    vim.g.codeium_no_map_tab   = 1
+    vim.g.codeium_auto_trigger = 1
+    vim.g.codeium_render       = true
 
-	-- Code completion and AI
-	{'Exafunction/codeium.vim', lazy = true, desc = 'AI-powered code completion'},
-
-	-- VCS
+    -- mappings for accept / cycle / clear
+    vim.api.nvim_set_keymap("i", "<C-g>",   "codeium#Accept()",             { expr = true, silent = true })
+    vim.api.nvim_set_keymap("i", "<C-,>",   "codeium#CycleCompletions(1)",  { expr = true, silent = true })
+    vim.api.nvim_set_keymap("i", "<C-.>",   "codeium#CycleCompletions(-1)", { expr = true, silent = true })
+    vim.api.nvim_set_keymap("i", "<C-x>",   "codeium#Clear()",              { expr = true, silent = true })
+  end,
+  desc = "AI-powered code completion (ghost text)",
+},
 	{'gitsigns.nvim', desc = 'Git integration in the sign column'},
-
-	-- Lisp/Clojure specific (already covered above)
-	-- {'Olical/nvim-local-fennel'},
-	-- {'Olical/aniseed'},
-	-- {'guns/vim-clojure-static'},
-	-- {'guns/vim-clojure-highlight'},
-	-- {'Olical/conjure'},
-	-- {'clojure-vim/vim-jack-in'},
-	-- {'venantius/vim-cljfmt'},
-
-	-- Colorschemes (already covered below)
-	-- {'jnurmine/Zenburn'},
-	-- {'joshdick/onedark.vim'},
-	-- {'jacoborus/tender.vim'},
 
 	-- Uncategorized or potentially redundant
 	{'vim-scripts/dbext.vim', lazy = true, desc = 'Database explorer (consider using vim-dadbod-ui)'},
 	{'haya14busa/incsearch.vim', desc = 'Incremental search'},
 	{'vim-plugin-AnsiEsc', desc = 'ANSI escape code handling'},
 	{'nvim-yarp', lazy = true, desc = 'Yet Another Remote Plugin (likely a dependency)'},
-	-- {'savq/melange-nvim'}, -- Needs investigation
-	-- {'tpope/vim-dispatch'}, -- Already listed
-	-- {'radenling/vim-dispatch-neovim'}, -- Already listed
-	-- {'nvim-lua/popup.nvim'}, -- Already listed
-	-- {'hood/popui.nvim'}, -- Already listed
-	-- {'tpope/vim-dadbod'}, -- Already listed
-	-- {'kristijanhusak/vim-dadbod-completion'}, -- Already listed
-	-- {'kristijanhusak/vim-dadbod-ui'}, -- Already listed
 	{
 		"ethersync/ethersync",
 		config = function(plugin)
@@ -438,10 +469,7 @@ let g:strip_whitespace_confirm=0
 
 
 
-
-
 "Syntastic (consider using nvim-lint instead)
-
 
 	set statusline+=%#warningmsg#
 	set statusline+=%{SyntasticStatuslineFlag()}
@@ -598,13 +626,20 @@ require("lspconfig").ccls.setup({ coq.lsp_ensure_capabilities({}) })
 require("lspconfig").rust_analyzer.setup({ coq.lsp_ensure_capabilities({}) })
 require("lspconfig").sqlls.setup({ coq.lsp_ensure_capabilities({}) })
 
-require("coq_3p")({
-	{ src = "codeium", short_name = "COD" },
+local lspconfig = require("lspconfig")
+lspconfig.typos_lsp.setup{}
+lspconfig.tinymist.setup{
+  single_file_support = true,
+  settings = {
+    exportPdf = "onSave",
+  },
+}
 
+require("coq_3p")({
+	{ src = "codeium", short_name = "COD",  accept_key = "<c-g>" },
 	{ src = "vim_dadbod_completion", sort_name = "DB" },
 })
 
-vim.g.codeium_render = false
 
 vim.g.floaterm_width = 0.9
 
@@ -641,6 +676,14 @@ vim.g.rainbow_delimiters = {
 local nvim_lsp = require("lspconfig")
 -- Use an on_attach function to only map the following keys
 -- after the language server attaches to the current buffer
+
+
+lspconfig.fsautocomplete.setup({
+  cmd = { "fsautocomplete" },
+  filetypes = { "fsharp" },
+  root_dir = lspconfig.util.root_pattern("*.sln", "*.fsproj", ".git"),
+})
+
 local on_attach = function(client, bufnr)
 	local function buf_set_keymap(...)
 		vim.api.nvim_buf_set_keymap(bufnr, ...)
@@ -962,12 +1005,15 @@ vim.g.dbs = {
 
 	{ name = 'customer_one', url = 'postgresql://postgres:sa@127.0.0.1:5432/customer-one' },
 
-	{ name = 'smart_genie', url = 'postgresql://genie:genie1234@127.0.0.1:5432/genie' },
+	{ name = 'smart_genie', url = 'postgresql://genie:genie1234@127.0.0.1:5433/genie' },
+
+	{ name = 'smart_genie_remote', url = 'postgresql://postgres:2bf5ecc0-d6ae-422c-a1ed-8ce6fea32cf9@127.0.0.1:15432/smart-genie' },
 
 	{ name = 'biotz_webapp_dev_admin', url = 'postgresql://postgres:sa@127.0.0.1:5432/biotz-platform' }
 }
 
 
+-- psql -h localhost -p 15432 -U <your_postgres_username> -d <your_database_name>
 
 vim.api.nvim_set_keymap("n", "<leader>mp", "<Cmd>arkdownPreview<CR>",{noremap=true, silent=false})
 
@@ -997,27 +1043,29 @@ require('peek').setup({
 
 
 
--- local chatgpt_config = {
---
--- 	api_key_cmd = 'cat /home/heefoo/.config/nvim/deepseek_key" | echo',
--- 	openai_params = {
--- 		model = "deepseek-chat",
--- 		-- frequency_penalty = 0,
--- 		-- presence_penalty = 0,
--- 		-- max_tokens = 100,
-		-- temperature = 0,
-		-- top_p = 1,
-		-- n = 1,
-	-- },
--- }
---
+local chatgpt_config = {
+
+	api_key_cmd = 'cat /home/heefoo/.config/nvim/openai.key" | echo',
+	openai_params = {
+		model = "gpt-4o-mini",
+		temperature = 0,
+		top_p = 1,
+		n = 1,
+	},
+}
+
+
+require("chatgpt").setup(chatgpt_config)
+
+
+
+
 
 vim.cmd([[
-let g:codeium_no_map_tab=1
-imap <script><silent><nowait><expr> <C-g> codeium#Accept()
-imap <C-;> <Cmd>call codeium#CycleCompletions(1)<CR>
-imap <C-,> <Cmd>call codeium#CycleCompletions(-1)<CR>
-imap <C-x> <Cmd>call codeium#Clear()<CR>
+"let g:codeium_no_map_tab=1
+" imap <C-;> <Cmd>call codeium#CycleCompletions(1)<CR>
+" imap <C-,> <Cmd>call codeium#CycleCompletions(-1)<CR>
+" imap <C-x> <Cmd>call codeium#Clear()<CR>
 
 nnoremap <silent> <C-L> :nohlsearch<CR><C-L>
 
@@ -1065,38 +1113,21 @@ set virtualedit=all
 set nowrap
 ]])
 
- -- Disable log file persistence
--- Configure log buffers to be proper scratch buffers
---
---
---
- -- Disable all Conjure file I/O for logs
--- Disable file I/O for Conjure logs
 vim.g.conjure_log_disable_io = true
 vim.g.conjure_log_blacklist = {"up", "ret", "load-file", "eval", "doc"}
 
--- Configure buffers without renaming them
-vim.api.nvim_create_autocmd("BufNew", {
-  pattern = "conjure-log-*",
-  callback = function(args)
-    -- Only apply settings once
-    if vim.bo[args.buf].buftype == "" then
-      vim.bo[args.buf].buftype = "nofile"
-      vim.bo[args.buf].bufhidden = "wipe"
-      vim.bo[args.buf].swapfile = false
-      vim.bo[args.buf].undofile = false
-    end
-  end
+-- vim.g.codeium_no_map_tab         = 1    “ don’t map Tab to accept
+-- vim.g.codeium_auto_trigger       = 1    “ show suggestions automatically
+-- vim.g.codeium_render             = true “ ensure rendering is turned on
+--
+--
+vim.api.nvim_create_autocmd("InsertEnter", {
+  callback = function()
+    require("gitsigns").toggle_current_line_blame(false)
+  end,
 })
-
--- Clean up buffers when they lose focus
-vim.api.nvim_create_autocmd("BufLeave", {
-  pattern = "conjure-log-*",
-  callback = function(args)
-    if vim.api.nvim_buf_is_valid(args.buf) then
-      vim.api.nvim_buf_delete(args.buf, {force = true})
-    end
-  end
+vim.api.nvim_create_autocmd("InsertLeave", {
+  callback = function()
+    require("gitsigns").toggle_current_line_blame(true)
+  end,
 })
-
-

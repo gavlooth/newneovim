@@ -51,8 +51,7 @@ require("lazy").setup({
 -- } ,
   {'MunifTanjim/nui.nvim', desc = 'UI library for creating interactive elements'},
 	{'rcarriga/nvim-notify', desc = 'Fancy notifications for Neovim'},
-	-- {'nvim-telescope/telescope.nvim', tag = 'toggleable', desc = 'Fuzzy finder'},
-	-- {'junegunn/fzf.vim', lazy = false, desc = 'Fuzzy finder integration with fzf'}, -- Added fzf.vim
+	{'nvim-telescope/telescope.nvim', tag = 'toggleable', desc = 'Fuzzy finder'},
 	{ 'nvim-telescope/telescope-fzf-native.nvim', build = 'cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release' },
 	{'kdheepak/lazygit.nvim', desc = 'Git client within Neovim'},
 	{'ahmedkhalf/project.nvim', desc = 'Project management for Neovim'},

@@ -76,7 +76,6 @@ require("lazy").setup({
 		dependencies = { 'nvim-tree/nvim-web-devicons' }
 	},
 	{'thindil/vim-ada', desc = 'Ada language support'},
-	{'neomake/neomake', lazy = true, desc = 'Asynchronous linting and make framework (consider using nvim-lint)'},
 	{'mfussenegger/nvim-dap', desc = 'Debug Adapter Protocol client'},
 	{'owickstrom/neovim-ghci', desc = 'GHCi integration for Neovim'},
 	{
@@ -109,7 +108,6 @@ require("lazy").setup({
 		end,
 		desc = 'LSP Configuration for Neovim',
 	} ,
-	{'vim-syntastic/syntastic', lazy = true, desc = 'Syntax checking plugin (consider using nvim-lint)'},
 	{'rhysd/vim-grammarous', desc = 'Grammar checking plugin'},
 	{'eraserhd/parinfer-rust', build = "cargo build --release", desc = 'Parinfer for Lisp dialects'},
 	{'tomtom/tcomment_vim', desc = 'Enhanced commenting plugin'},
@@ -117,7 +115,6 @@ require("lazy").setup({
 	{'vimlab/split-term.vim', desc = 'Split terminal windows'},
 	{'Olical/nvim-local-fennel', desc = 'Local Fennel support'},
 	{'Olical/aniseed', desc = 'Aniseed support'},
-	{'kabouzeid/nvim-lspinstall', lazy = true, desc = 'Deprecated: Use Mason.nvim instead for LSP management'},
 	{'jiangmiao/auto-pairs', desc = 'Automatic bracket and quote pairing'},
 	{'Olical/conjure', desc = 'Interactive Clojure development'},
 	{'guns/vim-clojure-static', desc = 'Clojure static analysis'},
@@ -148,9 +145,6 @@ require("lazy").setup({
 	{'vlime/vlime', rtp = "vim/", desc = 'Common Lisp environment'},
 
 	-- Appearance and UI
-	{'bling/vim-airline', lazy = true, desc = 'Lean & mean status/tabline'},
-	{'vim-airline/vim-airline-themes', lazy = true, desc = 'Themes for vim-airline'},
-	{'bling/vim-bufferline', lazy = true, desc = 'Bufferline with tab-like behavior'},
 	{'Yggdroot/indentLine', lazy = true, desc = 'Display indent guides'},
 	{'powerman/vim-plugin-AnsiEsc', desc = 'ANSI escape code processing'},
 	{'kyazdani42/nvim-web-devicons', desc = 'Nerd Font icons'},
@@ -255,7 +249,6 @@ desc = 'Multiple cursors for Neovim',
 				{'gitsigns.nvim', desc = 'Git integration in the sign column'},
 
 				-- Uncategorized or potentially redundant
-				{'vim-scripts/dbext.vim', lazy = true, desc = 'Database explorer (consider using vim-dadbod-ui)'},
 				{'haya14busa/incsearch.vim', desc = 'Incremental search'},
 				{'vim-plugin-AnsiEsc', desc = 'ANSI escape code handling'},
 				{'nvim-yarp', lazy = true, desc = 'Yet Another Remote Plugin (likely a dependency)'},
@@ -367,7 +360,6 @@ vim.api.nvim_set_keymap("n", ",p", ":bprevious<CR>", { noremap = true, silent = 
 vim.g.colorizer_maxlines = 1000
 
 -- Clojure check settings
-vim.g.neomake_clojure_enabled_makers = { "check" }
 
 -- Set virtualedit
 vim.o.virtualedit = "all"
@@ -465,23 +457,12 @@ let g:strip_whitespace_confirm=0
 
 
 
-"Syntastic (consider using nvim-lint instead)
 
-	set statusline+=%#warningmsg#
-	set statusline+=%{SyntasticStatuslineFlag()}
-	set statusline+=%*
-	set statusline+=%F
-
-	let g:syntastic_always_populate_loc_list = 0
-	let g:syntastic_auto_loc_list = 0
-	let g:syntastic_check_on_open = 1
-	let g:syntastic_check_on_wq = 0
-
-
-"  let g:syntastic_loc_list_height = 0
-
-"  let g:syntastic_clojure_checkers =['joker']
-
+" set statusline+=%#warningmsg#
+" set statusline+=%{SyntasticStatuslineFlag()}
+" set statusline+=%*
+" set statusline+=%F
+" 
 autocmd BufNewFile,BufRead *.joke set syntax=clojure
 
 

@@ -456,55 +456,81 @@ local function start_lsp_once(name, make_cfg, bufnr)
 end
 
 -- -------------------------------------------------------------------------
--- Julia (LanguageServer.jl)
+-- Julia (LanguageServer.jl) — single source of truth
 -- -------------------------------------------------------------------------
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "julia",
   callback = function(args)
     local bufnr = args.buf
-    local bin = vim.fn.exepath("julia")
-    if bin == "" then
-      vim.notify("[julials] julia binary not found on PATH — skipping attach", vim.log.levels.WARN)
+    local julia_bin = vim.fn.exepath("julia")
+    if julia_bin == "" then
+      vim.notify("[julials] julia not found on PATH — skipping", vim.log.levels.WARN)
       return
     end
 
-    -- Set JULIA_PROJECT to nearest Project.toml (QoL)
+    -- Avoid duplicate clients on this buffer
+    for _, c in ipairs(vim.lsp.get_clients({ buffer = bufnr })) do
+      if c.name == "julials" then return end
+    end
+
+    -- (Optional) set JULIA_PROJECT to nearest Project.toml for better deps
     local fname = vim.api.nvim_buf_get_name(bufnr)
     local proj = vim.fs.find("Project.toml", { upward = true, path = vim.fs.dirname(fname), type = "file", limit = 1 })[1]
     if proj then vim.env.JULIA_PROJECT = vim.fs.dirname(proj) end
 
-    start_lsp_once("julials", function(_)
-      return {
-        name = "julials",
-        cmd = {
-          bin, "--startup-file=no", "--history-file=no", "-e", [[
-            using LanguageServer, SymbolServer, Pkg;
-            depot_path = get(ENV, "JULIA_DEPOT_PATH", "");
-            project_path = let p = Base.current_project(pwd()); p === nothing ? pwd() : dirname(p) end;
-            server = LanguageServer.LanguageServerInstance(stdin, stdout, project_path, depot_path, nothing, true);
-            server.runlinter = true;
-            run(server);
-          ]],
-        },
-        filetypes = { "julia" },
-        root_dir = root_with({ "Project.toml", ".git" }, fname),
-        capabilities = with_cmp_caps(),
-        settings = { julia = { format = { indent = 4 } } },
-        on_attach = function(_, b)
-          local function m(mode, lhs, rhs, d) vim.keymap.set(mode, lhs, rhs, { buffer = b, silent = true, desc = d }) end
-          m("n","gd",vim.lsp.buf.definition,"Goto def")
-          m("n","gr",vim.lsp.buf.references,"References")
-          m("n","K", vim.lsp.buf.hover,"Hover")
-          m("n","<leader>rn",vim.lsp.buf.rename,"Rename")
-          m("n","<leader>ca",vim.lsp.buf.code_action,"Code Action")
-          m("n","]d",vim.diagnostic.goto_next,"Next Diagnostic")
-          m("n","[d",vim.diagnostic.goto_prev,"Prev Diagnostic")
-        end,
-      }
-    end, bufnr)
+    -- One clear, modern launcher. Adds a banner so you can confirm in :LspLog.
+    local cmd = {
+      julia_bin,
+      "--startup-file=no",
+      "--history-file=no",
+      "--project=@v1.12",  -- use your global env that you updated
+      "-e",
+      [[
+        # >>> julials:modern-launch <<<
+        using LanguageServer, Pkg
+        depot_path = get(ENV, "JULIA_DEPOT_PATH", "")
+        env_path = let p = Base.current_project(pwd())
+          p === nothing ? pwd() : dirname(p)
+        end
+        @info "Starting LanguageServer (modern 4-arg launcher)" env_path depot_path VERSION=VERSION
+        # Modern constructor: no SymbolServer booleans, LS handles it internally
+        server = LanguageServer.LanguageServerInstance(stdin, stdout, env_path, depot_path)
+        server.runlinter = true
+        run(server)
+      ]],
+    }
+
+    local caps = (function()
+      local c = vim.lsp.protocol.make_client_capabilities()
+      local ok, cmp = pcall(require, "cmp_nvim_lsp")
+      if ok then c = cmp.default_capabilities(c) end
+      return c
+    end)()
+
+    -- Start
+    vim.lsp.start({
+      name = "julials",
+      cmd = cmd,
+      filetypes = { "julia" },
+      root_dir = (function()
+        local root = vim.fs.find({ "Project.toml", ".git" }, { upward = true, path = fname })[1]
+        return root and vim.fs.dirname(root) or vim.fs.dirname(fname)
+      end)(),
+      capabilities = caps,
+      settings = { julia = { format = { indent = 4 } } },
+      on_attach = function(_, b)
+        local function m(mode, lhs, rhs, d) vim.keymap.set(mode, lhs, rhs, { buffer = b, silent = true, desc = d }) end
+        m("n","gd",vim.lsp.buf.definition,"Goto def")
+        m("n","gr",vim.lsp.buf.references,"References")
+        m("n","K", vim.lsp.buf.hover,"Hover")
+        m("n","<leader>rn",vim.lsp.buf.rename,"Rename")
+        m("n","<leader>ca",vim.lsp.buf.code_action,"Code Action")
+        m("n","]d",vim.diagnostic.goto_next,"Next Diagnostic")
+        m("n","[d",vim.diagnostic.goto_prev,"Prev Diagnostic")
+      end,
+    }, { bufnr = bufnr })
   end,
 })
-
 -- -------------------------------------------------------------------------
 -- Python (pyright)
 -- -------------------------------------------------------------------------
@@ -805,3 +831,90 @@ vim.api.nvim_create_user_command("LspInfoNative", function()
   local bufnr, winnr = vim.lsp.util.open_floating_preview(lines, ft, { border = "rounded", max_width = 120 })
   vim.api.nvim_buf_set_option(bufnr, "modifiable", false)
 end, { desc = "Show basic info about attached LSP clients" })
+
+
+
+
+-- === Heefoo warm dark palette (overrides) ===============================
+-- loads a base scheme (jellybeans by default) and then applies your colors
+local function apply_heefoo_palette()
+  -- base scheme you like (change to "zenburn" if you prefer)
+  pcall(vim.cmd.colorscheme, "jellybeans")
+
+  local function HL(g, o) vim.api.nvim_set_hl(0, g, o) end
+
+  -- Core canvas
+  HL("Normal",         { fg = "#E5D8C5", bg = "#1E1A17" }) -- soft warm fg on near-black
+  HL("NormalFloat",    { fg = "#E5D8C5", bg = "#231D19" })
+  HL("FloatBorder",    { fg = "#5A4C40", bg = "#231D19" })
+  HL("SignColumn",     { bg = "#1E1A17" })
+  HL("LineNr",         { fg = "#6E5B4D", bg = "#1E1A17" })
+  HL("CursorLineNr",   { fg = "#F0D2A0", bold = true })
+  HL("CursorLine",     { bg = "#2B1B17" })              -- you had this
+  HL("Cursor",         { fg = "#FFFFFF", bg = "SteelBlue" })  -- you had this
+  HL("iCursor",        { fg = "#FFFFFF", bg = "#DECAB0" })    -- you had this
+  HL("Visual",         { bg = "#52476b" })               -- you had this
+  HL("Search",         { fg = "#1E1A17", bg = "#EBCB8B", bold = true })
+  HL("IncSearch",      { fg = "#1E1A17", bg = "#EAC07C", bold = true })
+  HL("MatchParen",     { fg = "#F0D2A0", bg = "#3A2C24", bold = true })
+
+  -- Editor chrome
+  HL("WinSeparator",   { fg = "#3A2C24" })
+  HL("VertSplit",      { fg = "#3A2C24" })
+  HL("StatusLine",     { fg = "#E5D8C5", bg = "#2A241F" })
+  HL("StatusLineNC",   { fg = "#8D7A6A", bg = "#231D19" })
+  HL("Pmenu",          { fg = "#E5D8C5", bg = "#2A241F" })
+  HL("PmenuSel",       { fg = "#1E1A17", bg = "#F0D2A0", bold = true })
+  HL("PmenuSbar",      { bg = "#2A241F" })
+  HL("PmenuThumb",     { bg = "#5A4C40" })
+
+  -- Git/diff (you had these colors)
+  HL("DiffAdd",        { fg = "NONE", bg = "#3b3c36" })
+  HL("DiffChange",     { fg = "#B5A586", bg = "#2F4F4F" })
+  HL("DiffText",       { fg = "NONE", bg = "#264348" })
+  HL("GitSignsCurrentLineBlame", { fg = "#695517", bg = "#2F4F4F" })
+
+  -- Syntax (warm, subdued)
+  HL("Comment",        { fg = "#905724", italic = true })  -- you had this exact tone
+  HL("Identifier",     { fg = "#EAD7B5" })
+  HL("Function",       { fg = "#F0D2A0", bold = true })
+  HL("Statement",      { fg = "#D9A066" })  -- if/let/match
+  HL("Keyword",        { fg = "#C98950", italic = true })
+  HL("Operator",       { fg = "#E8C99A" })
+  HL("Type",           { fg = "#C3B38C" })
+  HL("Constant",       { fg = "#E6A46D" })
+  HL("String",         { fg = "#C1D38A" })
+  HL("Number",         { fg = "#D7AE7E" })
+  HL("Boolean",        { fg = "#E6A46D", bold = true })
+  HL("Field",          { fg = "#EAD7B5" })
+  HL("PreProc",        { fg = "#BFA07A" })
+  HL("Special",        { fg = "#B3C7DF" })
+
+  -- LSP/Diagnostics (gentle)
+  HL("DiagnosticError", { fg = "#E27D7D" })
+  HL("DiagnosticWarn",  { fg = "#EBCB8B" })
+  HL("DiagnosticInfo",  { fg = "#95B5E6" })
+  HL("DiagnosticHint",  { fg = "#9AD1B9" })
+  HL("DiagnosticUnderlineError", { undercurl = true, sp = "#E27D7D" })
+  HL("DiagnosticUnderlineWarn",  { undercurl = true, sp = "#EBCB8B" })
+  HL("DiagnosticUnderlineInfo",  { undercurl = true, sp = "#95B5E6" })
+  HL("DiagnosticUnderlineHint",  { undercurl = true, sp = "#9AD1B9" })
+
+  -- Treesitter links (kept minimal; TS groups usually link to Vim groups)
+  HL("@constructor",   { link = "Type" })
+  HL("@variable",      { link = "Identifier" })
+  HL("@field",         { link = "Field" })
+  HL("@property",      { link = "Field" })
+  HL("@function",      { link = "Function" })
+  HL("@method",        { link = "Function" })
+  HL("@keyword",       { link = "Keyword" })
+  HL("@string",        { link = "String" })
+  HL("@number",        { link = "Number" })
+  HL("@boolean",       { link = "Boolean" })
+end
+
+-- one-shot apply on startup
+apply_heefoo_palette()
+
+-- optional: quick command to reapply after :colorscheme
+vim.api.nvim_create_user_command("HeefooTheme", apply_heefoo_palette, { desc = "Reapply Heefoo palette overrides" })

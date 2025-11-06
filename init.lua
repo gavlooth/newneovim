@@ -40,11 +40,6 @@ vim.g.conjure_log_disable_io = true
 vim.g.conjure_log_blacklist = { "up", "ret", "ret-multiline", "load-file", "eval", "doc" }
 vim.g.clojure_fuzzy_indent = 0
 vim.g.clojure_align_multiline_strings = 1
-vim.g.mkdp_page_title = "${name}"
-vim.g.mkdp_auto_start = 0
-vim.g.mkdp_open_to_the_world = 1
-vim.g.markdown_composer_external_renderer =
-	"pandoc -f markdown+fenced_divs --embed-resources --lua-filter /home/heefoo/.local/share/pandoc/filters/diagram/diagram.lua -t html"
 vim.g.conjure_log_direction = "horizontal"
 vim.g.conjure_log_trim_to = 500
 vim.g.conjure_log_trim_at = 100
@@ -448,26 +443,6 @@ require("lazy").setup({
 	-- Markdown & docs
 	{ "vim-pandoc/vim-pandoc" },
 	{ "vim-pandoc/vim-pandoc-syntax" },
-	{
-		"toppair/peek.nvim",
-		build = "deno task --quiet build:fast",
-		config = function()
-			require("peek").setup({
-				auto_load = true,
-				close_on_bdelete = true,
-				syntax = true,
-				theme = "dark",
-				update_on_change = true,
-				app = "browser",
-				filetype = { "markdown" },
-				throttle_at = 200000,
-				throttle_time = "auto",
-			})
-			vim.keymap.set("n", "<leader>mp", "<Cmd>PeekOpen<CR>", { desc = "Markdown Preview" })
-			vim.keymap.set("n", "<leader>mP", "<Cmd>PeekClose<CR>", { desc = "Markdown Preview Close" })
-		end,
-	},
-	{ "chomosuke/typst-preview.nvim", version = "1.*", opts = {} },
 	{ "OXY2DEV/markview.nvim", lazy = false },
 	{ "brianhuster/live-preview.nvim" },
 	-- DB
@@ -638,8 +613,8 @@ map("n", ",P", function()
 	end
 end, { desc = "Parinfer Toggle" })
 
--- Markdown Preview (Peek)
-map("n", "<leader>mp", "<Cmd>PeekOpen<CR>", { noremap = true, silent = false })
+-- Markdown Preview (live-preview.nvim provides browser rendering)
+-- map("n", "<leader>mp", "<Cmd>PeekOpen<CR>", { noremap = true, silent = false })
 
 -- Multiple Cursors
 map({ "n", "x" }, "<C-j>", "<Cmd>MultipleCursorsAddDown<CR>")

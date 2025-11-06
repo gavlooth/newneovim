@@ -413,27 +413,6 @@ require("lazy").setup({
 	-- Lang/tools
 	--
 	--
-	{
-		dir = "/home/heefoo/Documents/code/julia-snail",
-		ft = "julia",
-		cmd = {
-			"JuliaSnailStart",
-			"JuliaSnailStop",
-			"JuliaSnailEvalLine",
-			"JuliaSnailEvalSelection",
-			"JuliaSnailEvalBuffer",
-			"JuliaSnailEvalBlock",
-		},
-		config = function()
-			local ok, snail = pcall(require, "julia_snail")
-			if not ok then
-				vim.notify("julia-snail failed to load: " .. tostring(snail), vim.log.levels.ERROR)
-				return
-			end
-			snail.setup()
-		end,
-	},
-	--
 	{ "andreypopp/julia-repl-vim" },
 	{ "JuliaEditorSupport/julia-vim" },
 	{ "Olical/conjure" },
@@ -1158,27 +1137,12 @@ function M.connect_here()
 end
 vim.api.nvim_create_user_command("JuliaREPLConnectHere", M.connect_here, {})
 vim.keymap.set("n", "<leader>jc", M.connect_here, { desc = "Julia: connect to project REPL" })
-vim.api.nvim_create_autocmd("DirChanged", {
-	callback = function()
-		M.connect_here()
-	end,
-	desc = "Auto-connect Julia REPLVim when changing directories",
-})
-
--- Conjure: Julia stdio client
-vim.g["conjure#client#julia#stdio#command"] = vim.fn.exepath("julia") ~= "" and vim.fn.exepath("julia") or "julia"
-vim.g["conjure#client#julia#stdio#auto_start"] = false
 
 -- Conjure eval shortcuts
-
-local o = { silent = true, remap = true }
-
-local ll = vim.g.maplocalleader or " "
-
--- vim.keymap.set("n", "<localleader>ee", "<Plug>(ConjureEvalCurrentForm)", o)
--- vim.keymap.set("n", "<localleader>er", "<Plug>(ConjureEvalRootForm)", o)
--- vim.keymap.set("n", "<localleader>ef", "<Plug>(ConjureEvalFile)", o)
--- vim.keymap.set("n", "<localleader>el", "<Plug>(ConjureLogToggle)", o)
+-- vim.keymap.set("n", "<localleader>ee", "<Plug>(ConjureEvalCurrentForm)")
+-- vim.keymap.set("n", "<localleader>er", "<Plug>(ConjureEvalRootForm)")
+-- vim.keymap.set("n", "<localleader>ef", "<Plug>(ConjureEvalFile)")
+-- vim.keymap.set("n", "<localleader>el", "<Plug>(ConjureLogToggle)")
 -- Visual (and Select): eval the selection (keep the range!)
 
 vim.keymap.set(
@@ -1187,32 +1151,6 @@ vim.keymap.set(
 	[[:ConjureEval<CR>]],
 	{ silent = true, desc = "Conjure: eval selection" }
 )
-
-vim.api.nvim_create_user_command("ConjureJuliaEnable", function()
-	local ft = vim.bo.filetype
-	if ft ~= "julia" then
-		vim.notify("Not a Julia buffer", vim.log.levels.WARN)
-		return
-	end
-
-	-- Add julia to conjure#filetypes (if not there already)
-	local fts = vim.g["conjure#filetypes"] or {}
-	local has = false
-	for _, v in ipairs(fts) do
-		if v == "julia" then
-			has = true
-			break
-		end
-	end
-	if not has then
-		table.insert(fts, "julia")
-		vim.g["conjure#filetypes"] = fts
-	end
-
-	-- Retrigger FileType so Conjure attaches to this buffer
-	vim.cmd("doautocmd <nomodeline> FileType")
-	vim.notify("Conjure attached for Julia (manual).")
-end, { desc = "Manually attach Conjure to current Julia buffer" })
 
 -- Lua
 local actions = require("diffview.actions")

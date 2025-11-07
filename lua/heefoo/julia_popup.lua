@@ -92,6 +92,7 @@ local function julia__ensure_eval_window(title)
 		border = "rounded",
 		title = title or "julia evals",
 		title_pos = "center",
+		zindex = 80,
 	}
 	if julia_popup_win and vim.api.nvim_win_is_valid(julia_popup_win) then
 		vim.api.nvim_win_set_config(julia_popup_win, config)
@@ -608,6 +609,7 @@ local function set_julia_repl_keymaps(bufnr)
 	map("n", "<leader>jpp", julia_eval_buffer_popup, "Julia popup eval (buffer)")
 	map("n", "<leader>jt", "<cmd>JuliaReplTerm<CR>", "Open Julia REPL terminal (float)")
 	map("n", "<leader>jtt", "<cmd>JuliaReplTerm split<CR>", "Open Julia REPL terminal (split)")
+	map("n", "<leader>jth", "<cmd>JuliaReplTerm hide<CR>", "Hide Julia REPL terminal (keep alive)")
 	vim.api.nvim_buf_set_var(bufnr, "heefoo_julia_repl_maps", true)
 end
 

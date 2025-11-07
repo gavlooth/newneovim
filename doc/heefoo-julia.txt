@@ -15,12 +15,20 @@ Commands~
         you start your REPL with `using REPLVim; @async REPLVim.serve()`.
 
                                                 *:JuliaReplTerm*
-    :JuliaReplTerm [float|split]
-        Opens a terminal running `julia` in the detected project root.  The
-        default layout is a rounded floating window; pass `split` (or use
-        `<leader>jT`) for a 15-line botright split.  Closing Julia will close
-        the floating window automatically.  Inside the REPL run the `REPLVim`
-        serve snippet, then trigger `:JuliaREPLConnectHere` to bind the editor.
+   :JuliaReplTerm [float|split|hide]
+       Opens a terminal running your configured Julia command in the detected
+       project root (prefers project.nvim's root, falling back to the nearest
+       Project.toml/.git).  By default that command is
+       `julia -i --project=. -L ~/.julia/repl_vim.jl`, but you can override it
+       via `vim.g.heefoo_julia_repl_cmd` (string/argv/function) before this
+       config loads.  The default layout is a rounded floating window; pass
+       `split` for a 15-line botright split.  Use `hide` (or `<leader>jth`) to
+       close the floating window without killing the REPL—run `:JuliaReplTerm`
+       again to bring it back.  Inside the float press `q`, `<Esc>` (after
+       <C-\><C-n>), or `<M-q>` directly from terminal mode to hide it.  As soon
+       as `.replvim-port` appears in that root the helper automatically runs
+       `:JuliaREPLConnectHere`, so you normally don't have to press
+       `<leader>jc`; keep it handy if you want to retry manually.
 
                                                 *:JuliaEvalPopup*
     :[range]JuliaEvalPopup
@@ -62,14 +70,17 @@ Keymaps (buffer-local)~
         <leader>jpp   Eval the entire buffer → popup + virtual text.
         <leader>jt    Shortcut for `:JuliaReplTerm` (floating REPL).
         <leader>jtt   Shortcut for `:JuliaReplTerm split`.
+        <leader>jth   Hide the floating REPL without stopping it.
 
     Conjure mappings (`<localleader>e*`) still load for all other Lispy
     filetypes but intentionally skip Julia.
 
 Typical workflow~
     1. `<leader>jt` (or `:JuliaReplTerm split`) to start Julia in the project
-       root and run `using REPLVim; @async REPLVim.serve()`.
-    2. `<leader>jc` to auto-connect the current buffer.
+       root; the default command already loads `~/.julia/repl_vim.jl` so the
+       REPLVim server spins up automatically.
+    2. Auto-connect fires as soon as `.replvim-port` shows up; tap `<leader>jc`
+       only if you need to retry manually.
     3. Use `<leader>je`, `<leader>jP`, or `:[range]JuliaEvalPopup` to send code
        and inspect the popup output.
 

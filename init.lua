@@ -1090,10 +1090,26 @@ end, { desc = "Show basic info about attached LSP clients" })
 -- -------------------------------------------------------------------------
 local M = {}
 local uv = vim.loop
+if vim.g.heefoo_julia_repl_cmd == nil then
+	local default_julia_bin = vim.fn.exepath("julia")
+	if default_julia_bin ~= "" then
+		vim.g.heefoo_julia_repl_cmd = "julia -i --project=. -L ~/.julia/repl_vim.jl"
+	end
+end
+local julia_autoconnect_timer
+local julia__stop_autoconnect_timer
+local julia__start_autoconnect
 local function exists(p)
 	return uv.fs_stat(p) ~= nil
 end
 local function find_project_root(start_dir)
+	local ok, project = pcall(require, "project_nvim.project")
+	if ok and project and project.get_project_root then
+		local detected = project.get_project_root()
+		if type(detected) == "string" and detected ~= "" then
+			return detected
+		end
+	end
 	local dir = start_dir or uv.cwd()
 	while true do
 		if exists(dir .. "/Project.toml") or exists(dir .. "/.git") then
@@ -1122,11 +1138,12 @@ local function read_portfile(root)
 	end
 	return host, tonumber(port)
 end
-function M.connect_here()
-	local root = find_project_root(uv.cwd())
-	local host, port = read_portfile(root or uv.cwd())
+function M.connect_here(target_root)
+	julia__stop_autoconnect_timer()
+	local root = target_root or find_project_root(uv.cwd()) or uv.cwd()
+	local host, port = read_portfile(root)
 	if not port then
-		vim.notify("No .replvim-port found in project root. Run your `jv` first.", vim.log.levels.ERROR)
+		vim.notify("No .replvim-port found in " .. root .. ". Run your `jv` first.", vim.log.levels.ERROR)
 		return
 	end
 	vim.cmd("JuliaREPLConnect " .. port)
@@ -1135,64 +1152,231 @@ end
 vim.api.nvim_create_user_command("JuliaREPLConnectHere", M.connect_here, {})
 vim.keymap.set("n", "<leader>jc", M.connect_here, { desc = "Julia: connect to project REPL" })
 
-local function julia__open_repl_terminal(layout)
+local function julia__resolve_repl_cmd()
+	local custom = vim.g.heefoo_julia_repl_cmd
+	if custom ~= nil then
+		if type(custom) == "function" then
+			local ok, value = pcall(custom)
+			if ok then
+				custom = value
+			else
+				custom = nil
+			end
+		end
+		if type(custom) == "string" then
+			if vim.trim(custom) ~= "" then
+				return custom
+			end
+		elseif type(custom) == "table" then
+			if #custom > 0 then
+				return custom
+			end
+		end
+	end
 	local julia_bin = vim.fn.exepath("julia")
 	if julia_bin == "" then
-		vim.notify("Julia binary not found on PATH.", vim.log.levels.ERROR)
+		return nil, "Julia binary not found on PATH. Set vim.g.heefoo_julia_repl_cmd to override."
+	end
+	return "julia -i --project=. -L ~/.julia/repl_vim.jl"
+end
+
+
+local julia_float_repl = {
+	buf = nil,
+	win = nil,
+	job = nil,
+	cwd = nil,
+}
+
+julia__stop_autoconnect_timer = function()
+	if julia_autoconnect_timer then
+		julia_autoconnect_timer:stop()
+		julia_autoconnect_timer:close()
+		julia_autoconnect_timer = nil
+	end
+end
+
+julia__start_autoconnect = function(root)
+	if not root or root == "" then
 		return
 	end
-	local root = find_project_root(uv.cwd()) or uv.cwd()
+	julia__stop_autoconnect_timer()
+	local attempts = 0
+	local max_attempts = 40
+	julia_autoconnect_timer = uv.new_timer()
+	julia_autoconnect_timer:start(400, 400, function()
+		attempts = attempts + 1
+		vim.schedule(function()
+			local _, port = read_portfile(root)
+			if port then
+				julia__stop_autoconnect_timer()
+				local ok, err = pcall(M.connect_here, root)
+				if not ok then
+					vim.notify("Julia auto-connect failed: " .. tostring(err), vim.log.levels.ERROR)
+				end
+				return
+			end
+			if attempts >= max_attempts then
+				julia__stop_autoconnect_timer()
+				vim.notify("Julia auto-connect timed out waiting for .replvim-port in " .. root, vim.log.levels.WARN)
+			end
+		end)
+	end)
+end
+
+local function julia__float_window_config()
+	local available_width = math.max(1, vim.o.columns - 4)
+	local available_height = math.max(1, vim.o.lines - 4)
+	local width = math.min(math.max(60, math.floor(vim.o.columns * 0.5)), available_width)
+	local height = math.min(math.max(18, math.floor(vim.o.lines * 0.4)), available_height)
+	local margin_row, margin_col = 1, 2
+	local row = margin_row
+	local col = math.max(margin_col, vim.o.columns - width - margin_col)
+	return {
+		relative = "editor",
+		row = row,
+		col = col,
+		width = width,
+		height = height,
+		style = "minimal",
+		border = "rounded",
+		title = " Julia REPL ",
+		title_pos = "center",
+		zindex = 40,
+	}
+end
+
+local function julia__hide_float_window()
+	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
+		vim.api.nvim_win_close(julia_float_repl.win, true)
+		julia_float_repl.win = nil
+		return true
+	end
+	julia_float_repl.win = nil
+	return false
+end
+
+local function julia__reset_float_state()
+	julia__hide_float_window()
+	if julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
+		pcall(vim.api.nvim_buf_delete, julia_float_repl.buf, { force = true })
+	end
+	julia_float_repl.buf = nil
+	julia_float_repl.job = nil
+	julia_float_repl.cwd = nil
+end
+
+local function julia__ensure_float_window()
+	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
+		julia_float_repl.win = nil
+	end
+	if not (julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf)) then
+		return nil
+	end
+	local config = julia__float_window_config()
+	julia_float_repl.win = vim.api.nvim_open_win(julia_float_repl.buf, true, config)
+	vim.api.nvim_win_set_option(julia_float_repl.win, "winblend", 8)
+	return julia_float_repl.win
+end
+
+local function julia__float_state_alive()
+	if julia_float_repl.buf and not vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
+		julia_float_repl.buf = nil
+	end
+	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
+		julia_float_repl.win = nil
+	end
+	return julia_float_repl.buf ~= nil and julia_float_repl.job ~= nil
+end
+
+local function julia__open_repl_terminal(layout)
 	local mode = (layout or "float"):lower()
+	if mode == "hide" then
+		if julia__hide_float_window() then
+			vim.notify("Julia REPL hidden (process still running).", vim.log.levels.INFO)
+		elseif julia__float_state_alive() then
+			vim.notify("Julia REPL float is already hidden.", vim.log.levels.INFO)
+		else
+			vim.notify("No Julia REPL float to hide.", vim.log.levels.WARN)
+		end
+		return
+	end
+	local repl_cmd, cmd_err = julia__resolve_repl_cmd()
+	if not repl_cmd then
+		vim.notify(cmd_err or "Julia binary not found on PATH.", vim.log.levels.ERROR)
+		return
+	end
 	if mode ~= "split" and mode ~= "float" then
 		vim.notify("Unknown JuliaReplTerm layout '" .. mode .. "', defaulting to float.", vim.log.levels.WARN)
 		mode = "float"
 	end
+	local root = find_project_root(uv.cwd()) or uv.cwd()
+	if mode == "float" and julia__float_state_alive() then
+		if not (julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win)) then
+			local win = julia__ensure_float_window()
+			if not win then
+				julia__reset_float_state()
+			else
+				vim.cmd("startinsert")
+				return
+			end
+		else
+			vim.api.nvim_set_current_win(julia_float_repl.win)
+			vim.cmd("startinsert")
+			return
+		end
+	end
 	local buf, win
-	local cleanup = function() end
+	local term_opts = { cwd = root }
 	if mode == "split" then
 		vim.cmd("botright 15split")
 		win = vim.api.nvim_get_current_win()
 		buf = vim.api.nvim_get_current_buf()
+		term_opts.on_exit = function()
+			vim.schedule(function()
+				julia__stop_autoconnect_timer()
+			end)
+		end
 	else
 		buf = vim.api.nvim_create_buf(false, true)
-		local available_width = math.max(1, vim.o.columns - 4)
-		local available_height = math.max(1, vim.o.lines - 4)
-		local width = math.min(math.max(60, math.floor(vim.o.columns * 0.5)), available_width)
-		local height = math.min(math.max(18, math.floor(vim.o.lines * 0.4)), available_height)
-		local margin_row, margin_col = 1, 2
-		local row = margin_row
-		local col = math.max(margin_col, vim.o.columns - width - margin_col)
-		win = vim.api.nvim_open_win(buf, true, {
-			relative = "editor",
-			row = row,
-			col = col,
-			width = width,
-			height = height,
-			style = "minimal",
-			border = "rounded",
-			title = " Julia REPL ",
-			title_pos = "center",
-		})
-		vim.api.nvim_buf_set_option(buf, "bufhidden", "wipe")
-		cleanup = function()
-			if vim.api.nvim_win_is_valid(win) then
-				vim.api.nvim_win_close(win, true)
-			end
+		julia_float_repl.buf = buf
+		julia_float_repl.cwd = root
+		vim.api.nvim_buf_set_option(buf, "bufhidden", "hide")
+		vim.api.nvim_buf_set_option(buf, "filetype", "julia")
+		win = julia__ensure_float_window()
+		if not win then
+			julia_float_repl.buf = nil
+			vim.notify("Unable to create Julia REPL floating window.", vim.log.levels.ERROR)
+			return
+		end
+		local function hide_float()
+			julia__hide_float_window()
+		end
+		vim.keymap.set("n", "q", hide_float, { buffer = buf, nowait = true, silent = true })
+		vim.keymap.set("n", "<Esc>", hide_float, { buffer = buf, nowait = true, silent = true })
+		vim.keymap.set("t", "<M-q>", function()
+			vim.schedule(hide_float)
+		end, { buffer = buf, silent = true, desc = "Hide Julia REPL float" })
+		term_opts.on_exit = function()
+			vim.schedule(function()
+				julia__stop_autoconnect_timer()
+				julia__reset_float_state()
+			end)
 		end
 	end
-	local term_opts = {
-		cwd = root,
-		on_exit = function()
-			if mode == "float" then
-				vim.schedule(cleanup)
-			end
-		end,
-	}
-	vim.fn.termopen(julia_bin, term_opts)
-	vim.cmd("startinsert")
-	if mode == "float" then
-		vim.keymap.set("n", "q", cleanup, { buffer = buf, nowait = true, silent = true })
+	local job = vim.fn.termopen(repl_cmd, term_opts)
+	if job <= 0 then
+		vim.notify("Failed to start Julia REPL (termopen returned " .. tostring(job) .. ").", vim.log.levels.ERROR)
+		if mode == "float" then
+			julia__reset_float_state()
+		end
+		return
 	end
+	if mode == "float" then
+		julia_float_repl.job = job
+	end
+	julia__start_autoconnect(root)
+	vim.cmd("startinsert")
 	vim.notify("Julia REPL started in " .. root)
 end
 
@@ -1201,9 +1385,9 @@ vim.api.nvim_create_user_command("JuliaReplTerm", function(cmd)
 end, {
 	nargs = "?",
 	complete = function()
-		return { "float", "split" }
+		return { "float", "split", "hide" }
 	end,
-	desc = "Open a Julia REPL terminal (float by default)",
+	desc = "Open (or hide) a Julia REPL terminal",
 })
 
 local julia_popup = require("heefoo.julia_popup")

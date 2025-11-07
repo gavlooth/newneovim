@@ -1,0 +1,78 @@
+*heefoo-julia.txt*  Julia workflow helpers for this config                  *heefoo-julia*
+
+Overview~
+    These helpers wrap `julia-repl-vim` and the custom popup evaluator so you
+    can spin up a Julia REPL, send code to it, and inspect results without
+    leaving Neovim.  Everything lives in `init.lua` around the Julia tooling
+    section.
+
+Commands~
+                                                *:JuliaREPLConnectHere*
+    :JuliaREPLConnectHere
+        Looks for `.replvim-port` (or a git/Project.toml root), reads the
+        stored host:port, and runs `:JuliaREPLConnect <port>` so the current
+        buffer can talk to the external julia-repl-vim server.  Use this after
+        you start your REPL with `using REPLVim; @async REPLVim.serve()`.
+
+                                                *:JuliaReplTerm*
+    :JuliaReplTerm [float|split]
+        Opens a terminal running `julia` in the detected project root.  The
+        default layout is a rounded floating window; pass `split` (or use
+        `<leader>jT`) for a 15-line botright split.  Closing Julia will close
+        the floating window automatically.  Inside the REPL run the `REPLVim`
+        serve snippet, then trigger `:JuliaREPLConnectHere` to bind the editor.
+
+                                                *:JuliaEvalPopup*
+    :[range]JuliaEvalPopup
+        Sends the given range (defaults to the entire buffer) to the connected
+        Julia REPL and shows stdout/result inside a floating window that opens
+        in the top-right corner.  Entries are appended to the same floating
+        buffer, letting you move focus there and scroll through earlier
+        evaluations.  The cursor immediately returns to your previous buffer so
+        the popup is informational only.  For these popup requests the client
+        captures stdout/stderr separately, so the `stdout:` block always shows
+        what the evaluated code printed (other eval paths behave normally).  The
+        window lists the code that was sent, evaluation status (✔/✖), and a
+        reminder near the bottom that `q` or <Esc> will close it.
+
+Virtual text feedback~
+    Virtual text is disabled by default; set `vim.g.heefoo_julia_virtual_text =
+    true` *before* this config loads if you want inline summaries.  When
+    enabled, each eval writes a status summary at the end of the originating
+    line.  The symbols match the popup header:
+
+        ⌛ pending result (request in flight)
+        ✔ success (shows the first line of the result)
+        ✖ error (shows the first line of the error message)
+
+    Old summaries on the same line are cleared automatically before new ones
+    are written.
+
+Keymaps (buffer-local)~
+    These attach automatically in Julia buffers (see `set_julia_repl_keymaps`).
+
+        <leader>jc    Run `:JuliaREPLConnectHere`.
+        <leader>je    Send current line (`JuliaREPLSend`).
+        <leader>je (visual)
+                      Send visual selection (`JuliaREPLSendRegion`).
+        <leader>jee   Send the whole buffer (`%JuliaREPLSend`).
+        <leader>jp    Eval current line → popup + virtual text.
+        <leader>jp (visual)
+                      Eval the selection → popup + virtual text.
+        <leader>jpp   Eval the entire buffer → popup + virtual text.
+        <leader>jt    Shortcut for `:JuliaReplTerm` (floating REPL).
+        <leader>jtt   Shortcut for `:JuliaReplTerm split`.
+
+    Conjure mappings (`<localleader>e*`) still load for all other Lispy
+    filetypes but intentionally skip Julia.
+
+Typical workflow~
+    1. `<leader>jt` (or `:JuliaReplTerm split`) to start Julia in the project
+       root and run `using REPLVim; @async REPLVim.serve()`.
+    2. `<leader>jc` to auto-connect the current buffer.
+    3. Use `<leader>je`, `<leader>jP`, or `:[range]JuliaEvalPopup` to send code
+       and inspect the popup output.
+
+Helptags~
+    Run `:helptags ~/.config/nvim/doc` once so `:help heefoo-julia` becomes
+    available.

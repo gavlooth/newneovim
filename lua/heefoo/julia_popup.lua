@@ -4,6 +4,32 @@ local julia_eval_ns = vim.api.nvim_create_namespace("heefoo_julia_eval")
 local julia_popup_buf
 local julia_popup_win
 local julia_eval_capture_prefix = "__heefoo_julia_popup__"
+local julia_repl_marker = "heefoo_julia_repl"
+
+local function julia__maybe_show_repl(opts)
+	if vim.g.heefoo_julia_repl_autoshow == false then
+		return nil
+	end
+	if vim.g.heefoo_julia_repl_in_buffer then
+		return nil
+	end
+	local api = _G.HeefooJulia
+	if not api then
+		return nil
+	end
+	if api.float_state_alive and not api.float_state_alive() then
+		return nil
+	end
+	local fn = api.ensure_float_visible
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local enter = false
+	if opts and opts.enter ~= nil then
+		enter = opts.enter and true or false
+	end
+	return fn({ enter = enter })
+end
 
 local function julia__virtual_text_enabled()
 	local flag = vim.g.heefoo_julia_virtual_text
@@ -54,7 +80,12 @@ local function julia__close_eval_window()
 	julia_popup_win = nil
 end
 
-local function julia__ensure_eval_window(title)
+local function julia__ensure_eval_window(title, opts)
+	opts = opts or {}
+	local enter = opts.enter
+	if enter == nil then
+		enter = false
+	end
 	if not (julia_popup_buf and vim.api.nvim_buf_is_valid(julia_popup_buf)) then
 		julia_popup_buf = vim.api.nvim_create_buf(false, true)
 		vim.api.nvim_buf_set_option(julia_popup_buf, "buftype", "nofile")
@@ -94,13 +125,56 @@ local function julia__ensure_eval_window(title)
 		title_pos = "center",
 		zindex = 80,
 	}
-	if julia_popup_win and vim.api.nvim_win_is_valid(julia_popup_win) then
-		vim.api.nvim_win_set_config(julia_popup_win, config)
+	local current_win = julia_popup_win
+	if current_win and vim.api.nvim_win_is_valid(current_win) then
+		vim.api.nvim_win_set_config(current_win, config)
+		if enter then
+			vim.api.nvim_set_current_win(current_win)
+		end
 	else
-		julia_popup_win = vim.api.nvim_open_win(julia_popup_buf, false, config)
-		vim.api.nvim_win_set_option(julia_popup_win, "winblend", 8)
+		current_win = vim.api.nvim_open_win(julia_popup_buf, enter, config)
+		vim.api.nvim_win_set_option(current_win, "winblend", 8)
 	end
+	julia_popup_win = current_win
 	return julia_popup_buf, julia_popup_win
+end
+
+local function julia__scroll_repl_to_bottom()
+	julia__maybe_show_repl({ enter = false })
+	local wins = vim.api.nvim_tabpage_list_wins(0)
+	for _, win in ipairs(wins) do
+		local ok, mark = pcall(vim.api.nvim_win_get_var, win, julia_repl_marker)
+		if ok and mark then
+			local buf = vim.api.nvim_win_get_buf(win)
+			if vim.api.nvim_buf_is_loaded(buf) then
+				local last = math.max(1, vim.api.nvim_buf_line_count(buf))
+				vim.api.nvim_win_set_cursor(win, { last, 0 })
+			end
+			return
+		end
+	end
+end
+
+local function julia__send_line_to_repl()
+	if vim.fn.exists(":JuliaREPLSend") == 0 then
+		vim.notify("Julia REPL send command not available.", vim.log.levels.ERROR)
+		return
+	end
+	julia__maybe_show_repl({ enter = false })
+	vim.cmd("JuliaREPLSend")
+	vim.schedule(julia__scroll_repl_to_bottom)
+	vim.defer_fn(julia__scroll_repl_to_bottom, 120)
+end
+
+local function julia__send_selection_to_repl()
+	if vim.fn.exists(":JuliaREPLSendRegion") == 0 then
+		vim.notify("Julia REPL selection send command not available.", vim.log.levels.ERROR)
+		return
+	end
+	julia__maybe_show_repl({ enter = false })
+	vim.cmd("JuliaREPLSendRegion")
+	vim.schedule(julia__scroll_repl_to_bottom)
+	vim.defer_fn(julia__scroll_repl_to_bottom, 120)
 end
 
 local function julia__center_footer(win, msg)
@@ -469,7 +543,7 @@ local function julia_eval_popup(code, opts)
 		return
 	end
 	local preview_lines = julia__split_lines(trimmed)
-	local buf, win = julia__ensure_eval_window(opts.title)
+	local buf, win = julia__ensure_eval_window(opts.title, { enter = true })
 	local pending_entry = julia__build_entry(preview_lines, "⏳ evaluating…", { "waiting for julia" }, { "<no stdout yet>" }, win)
 	local start_idx = vim.api.nvim_buf_line_count(buf)
 	vim.api.nvim_buf_set_lines(buf, -1, -1, false, pending_entry)
@@ -484,7 +558,7 @@ local function julia_eval_popup(code, opts)
 				return
 			end
 			if not (julia_popup_win and vim.api.nvim_win_is_valid(julia_popup_win)) then
-				julia__ensure_eval_window(opts.title)
+				julia__ensure_eval_window(opts.title, { enter = false })
 			end
 			local active_win = julia_popup_win
 			local status_label
@@ -601,8 +675,8 @@ local function set_julia_repl_keymaps(bufnr)
 	local function map(mode, lhs, rhs, desc)
 		vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, silent = true, desc = desc })
 	end
-	map("n", "<leader>je", "<cmd>JuliaREPLSend<CR>", "Julia REPL: send current line")
-	map("x", "<leader>je", "<cmd>JuliaREPLSendRegion<CR>", "Julia REPL: send selection")
+	map("n", "<leader>je", julia__send_line_to_repl, "Julia REPL: send current line")
+	map("x", "<leader>je", julia__send_selection_to_repl, "Julia REPL: send selection")
 	map("n", "<leader>jee", "<cmd>%JuliaREPLSend<CR>", "Julia REPL: send buffer")
 	map("n", "<leader>jp", julia_eval_line_popup, "Julia popup eval (line)")
 	map("x", "<leader>jp", julia_eval_selection_popup, "Julia popup eval (selection)")

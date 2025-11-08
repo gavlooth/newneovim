@@ -513,6 +513,7 @@ local function julia_eval_popup(code, opts)
 		vim.notify("Julia REPL not connected. Run :JuliaREPLConnectHere first.", vim.log.levels.WARN)
 		return
 	end
+	julia__maybe_show_repl({ enter = false })
 	local preview_lines = julia__split_lines(trimmed)
 	local buf, win = julia__ensure_eval_window(opts.title, { enter = true })
 	local pending_entry = julia__build_entry(preview_lines, "⏳ evaluating…", { "waiting for julia" }, { "<no stdout yet>" }, win)

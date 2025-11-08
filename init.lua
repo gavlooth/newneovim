@@ -1181,9 +1181,6 @@ local function julia__resolve_repl_cmd()
 end
 
 
-local julia_repl_helpers = require("heefoo.julia_repl")
-julia_repl_helpers.setup()
-
 local julia_float_repl = {
 	buf = nil,
 	win = nil,
@@ -1269,40 +1266,17 @@ local function julia__reset_float_state()
 	julia_float_repl.cwd = nil
 end
 
-local function julia__ensure_float_window(enter)
+local function julia__ensure_float_window()
+	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
+		julia_float_repl.win = nil
+	end
 	if not (julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf)) then
 		return nil
 	end
-	local focus = true
-	if enter ~= nil then
-		focus = enter and true or false
-	end
 	local config = julia__float_window_config()
-	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		vim.api.nvim_win_set_config(julia_float_repl.win, config)
-		julia_repl_helpers.mark_window(julia_float_repl.win)
-		local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf or 0)
-		if lines and lines > 0 then
-			pcall(vim.api.nvim_win_set_cursor, julia_float_repl.win, { lines, 0 })
-		end
-		if focus then
-			vim.api.nvim_set_current_win(julia_float_repl.win)
-		end
-		return julia_float_repl.win
-	end
-	local win = vim.api.nvim_open_win(julia_float_repl.buf, focus, config)
-	if not win then
-		return nil
-	end
-	vim.api.nvim_win_set_option(win, "winblend", 8)
-	julia_float_repl.win = win
-	julia_repl_helpers.mark_window(win)
-	local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf or 0)
-	if lines and lines > 0 then
-		pcall(vim.api.nvim_win_set_cursor, win, { lines, 0 })
-	end
-	julia_repl_helpers.set_in_buffer(false)
-	return win
+	julia_float_repl.win = vim.api.nvim_open_win(julia_float_repl.buf, true, config)
+	vim.api.nvim_win_set_option(julia_float_repl.win, "winblend", 8)
+	return julia_float_repl.win
 end
 
 local function julia__float_state_alive()
@@ -1355,18 +1329,15 @@ local function julia__open_repl_terminal(layout)
 	local buf, win
 	local term_opts = { cwd = root }
 	if mode == "split" then
-		julia_repl_helpers.set_in_buffer(true)
 		vim.cmd("botright 15split")
 		win = vim.api.nvim_get_current_win()
 		buf = vim.api.nvim_get_current_buf()
-		julia_repl_helpers.mark_window(win)
 		term_opts.on_exit = function()
 			vim.schedule(function()
 				julia__stop_autoconnect_timer()
 			end)
 		end
 	else
-		julia_repl_helpers.set_in_buffer(false)
 		buf = vim.api.nvim_create_buf(false, true)
 		julia_float_repl.buf = buf
 		julia_float_repl.cwd = root
@@ -1406,12 +1377,6 @@ local function julia__open_repl_terminal(layout)
 	end
 	julia__start_autoconnect(root)
 	vim.cmd("startinsert")
-	if mode == "float" and julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia_repl_helpers.mark_window(julia_float_repl.win)
-	elseif mode == "split" and win and vim.api.nvim_win_is_valid(win) then
-		julia_repl_helpers.mark_window(win)
-	end
-	julia_repl_helpers.set_in_buffer(mode == "split")
 	vim.notify("Julia REPL started in " .. root)
 end
 
@@ -1425,22 +1390,9 @@ end, {
 	desc = "Open (or hide) a Julia REPL terminal",
 })
 
-julia_repl_helpers.register_provider({
-	ensure_float_window = julia__ensure_float_window,
-	ensure_split_window = function(enter)
-		if not (julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win)) then
-			return nil
-		end
-		if enter then
-			vim.api.nvim_set_current_win(julia_float_repl.win)
-		end
-		return julia_float_repl.win
-	end,
-	float_state_alive = julia__float_state_alive,
-	split_state_alive = function()
-		return julia_repl_helpers.is_in_buffer() and julia__float_state_alive()
-	end,
-})
+local julia_popup = require("heefoo.julia_popup")
+
+julia_popup.setup()
 
 -- Conjure eval shortcuts (non-Julia filetypes)
 do

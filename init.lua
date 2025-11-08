@@ -74,10 +74,6 @@ vim.g.ghci_command_line_options = "-fobject-code"
 vim.g.multiple_cursors_auto_add_next_match = 1
 vim.g.conjure_client_cl_port = 7002
 vim.g.zk_picker_telescope_show_notes_options = { sort = { "modified" }, show_title = true, match = { ".*" } }
-if vim.g.heefoo_julia_repl_autoshow == nil then
-	vim.g.heefoo_julia_repl_autoshow = true
-end
-vim.g.heefoo_julia_repl_in_buffer = vim.g.heefoo_julia_repl_in_buffer or false
 
 -- Emmet defaults
 vim.g.user_emmet_mode = "a"
@@ -1185,19 +1181,15 @@ local function julia__resolve_repl_cmd()
 end
 
 
+local julia_repl_helpers = require("heefoo.julia_repl")
+julia_repl_helpers.setup()
+
 local julia_float_repl = {
 	buf = nil,
 	win = nil,
 	job = nil,
 	cwd = nil,
 }
-
-local function julia__mark_repl_window(win)
-	if not win or not vim.api.nvim_win_is_valid(win) then
-		return
-	end
-	vim.api.nvim_win_set_var(win, "heefoo_julia_repl", true)
-end
 
 julia__stop_autoconnect_timer = function()
 	if julia_autoconnect_timer then
@@ -1278,21 +1270,31 @@ local function julia__reset_float_state()
 end
 
 local function julia__ensure_float_window(enter)
-	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia_float_repl.win = nil
-	end
 	if not (julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf)) then
 		return nil
 	end
-	local config = julia__float_window_config()
-	if enter == nil then
-		enter = true
+	local focus = true
+	if enter ~= nil then
+		focus = enter and true or false
 	end
-	julia_float_repl.win = vim.api.nvim_open_win(julia_float_repl.buf, enter, config)
-	vim.api.nvim_win_set_option(julia_float_repl.win, "winblend", 8)
-	julia__mark_repl_window(julia_float_repl.win)
-	vim.g.heefoo_julia_repl_in_buffer = false
-	return julia_float_repl.win
+	local config = julia__float_window_config()
+	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
+		vim.api.nvim_win_set_config(julia_float_repl.win, config)
+		julia_repl_helpers.mark_window(julia_float_repl.win)
+		if focus then
+			vim.api.nvim_set_current_win(julia_float_repl.win)
+		end
+		return julia_float_repl.win
+	end
+	local win = vim.api.nvim_open_win(julia_float_repl.buf, focus, config)
+	if not win then
+		return nil
+	end
+	vim.api.nvim_win_set_option(win, "winblend", 8)
+	julia_float_repl.win = win
+	julia_repl_helpers.mark_window(win)
+	julia_repl_helpers.set_in_buffer(false)
+	return win
 end
 
 local function julia__float_state_alive()
@@ -1345,18 +1347,18 @@ local function julia__open_repl_terminal(layout)
 	local buf, win
 	local term_opts = { cwd = root }
 	if mode == "split" then
-		vim.g.heefoo_julia_repl_in_buffer = true
+		julia_repl_helpers.set_in_buffer(true)
 		vim.cmd("botright 15split")
 		win = vim.api.nvim_get_current_win()
 		buf = vim.api.nvim_get_current_buf()
-		julia__mark_repl_window(win)
+		julia_repl_helpers.mark_window(win)
 		term_opts.on_exit = function()
 			vim.schedule(function()
 				julia__stop_autoconnect_timer()
 			end)
 		end
 	else
-		vim.g.heefoo_julia_repl_in_buffer = false
+		julia_repl_helpers.set_in_buffer(false)
 		buf = vim.api.nvim_create_buf(false, true)
 		julia_float_repl.buf = buf
 		julia_float_repl.cwd = root
@@ -1397,10 +1399,11 @@ local function julia__open_repl_terminal(layout)
 	julia__start_autoconnect(root)
 	vim.cmd("startinsert")
 	if mode == "float" and julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia__mark_repl_window(julia_float_repl.win)
+		julia_repl_helpers.mark_window(julia_float_repl.win)
 	elseif mode == "split" and win and vim.api.nvim_win_is_valid(win) then
-		julia__mark_repl_window(win)
+		julia_repl_helpers.mark_window(win)
 	end
+	julia_repl_helpers.set_in_buffer(mode == "split")
 	vim.notify("Julia REPL started in " .. root)
 end
 
@@ -1414,21 +1417,10 @@ end, {
 	desc = "Open (or hide) a Julia REPL terminal",
 })
 
-_G.HeefooJulia = _G.HeefooJulia or {}
-_G.HeefooJulia.ensure_float_visible = function(opts)
-	if not julia__float_state_alive() then
-		return nil
-	end
-	local enter = true
-	if opts and opts.enter ~= nil then
-		enter = opts.enter
-	end
-	return julia__ensure_float_window(enter)
-end
-
-_G.HeefooJulia.float_state_alive = function()
-	return julia__float_state_alive()
-end
+julia_repl_helpers.register_provider({
+	ensure_float_window = julia__ensure_float_window,
+	float_state_alive = julia__float_state_alive,
+})
 
 local julia_popup = require("heefoo.julia_popup")
 

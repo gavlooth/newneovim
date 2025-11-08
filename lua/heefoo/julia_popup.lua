@@ -4,31 +4,14 @@ local julia_eval_ns = vim.api.nvim_create_namespace("heefoo_julia_eval")
 local julia_popup_buf
 local julia_popup_win
 local julia_eval_capture_prefix = "__heefoo_julia_popup__"
-local julia_repl_marker = "heefoo_julia_repl"
+local julia_repl_helpers = require("heefoo.julia_repl")
+local julia_repl_marker = julia_repl_helpers.marker_name()
 
 local function julia__maybe_show_repl(opts)
 	if vim.g.heefoo_julia_repl_autoshow == false then
 		return nil
 	end
-	if vim.g.heefoo_julia_repl_in_buffer then
-		return nil
-	end
-	local api = _G.HeefooJulia
-	if not api then
-		return nil
-	end
-	if api.float_state_alive and not api.float_state_alive() then
-		return nil
-	end
-	local fn = api.ensure_float_visible
-	if type(fn) ~= "function" then
-		return nil
-	end
-	local enter = false
-	if opts and opts.enter ~= nil then
-		enter = opts.enter and true or false
-	end
-	return fn({ enter = enter })
+	return julia_repl_helpers.maybe_show_float(opts)
 end
 
 local function julia__virtual_text_enabled()
@@ -140,19 +123,7 @@ local function julia__ensure_eval_window(title, opts)
 end
 
 local function julia__scroll_repl_to_bottom()
-	julia__maybe_show_repl({ enter = false })
-	local wins = vim.api.nvim_tabpage_list_wins(0)
-	for _, win in ipairs(wins) do
-		local ok, mark = pcall(vim.api.nvim_win_get_var, win, julia_repl_marker)
-		if ok and mark then
-			local buf = vim.api.nvim_win_get_buf(win)
-			if vim.api.nvim_buf_is_loaded(buf) then
-				local last = math.max(1, vim.api.nvim_buf_line_count(buf))
-				vim.api.nvim_win_set_cursor(win, { last, 0 })
-			end
-			return
-		end
-	end
+	julia_repl_helpers.scroll_repl_to_bottom()
 end
 
 local function julia__send_line_to_repl()

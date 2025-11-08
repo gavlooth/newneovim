@@ -3,7 +3,9 @@ local M = {}
 local marker = "heefoo_julia_repl"
 local provider = {
 	ensure_float_window = nil,
+	ensure_split_window = nil,
 	float_state_alive = nil,
+	split_state_alive = nil,
 }
 
 local commands_registered = false
@@ -11,6 +13,9 @@ local commands_registered = false
 local function ensure_defaults()
 	if vim.g.heefoo_julia_repl_autoshow == nil then
 		vim.g.heefoo_julia_repl_autoshow = true
+	end
+	if vim.g.heefoo_julia_repl_layout == nil then
+		vim.g.heefoo_julia_repl_layout = "float"
 	end
 	if vim.g.heefoo_julia_repl_in_buffer == nil then
 		vim.g.heefoo_julia_repl_in_buffer = false
@@ -43,6 +48,27 @@ local function register_commands()
 		end,
 		desc = "Toggle automatic Julia REPL float visibility",
 	})
+
+	vim.api.nvim_create_user_command("JuliaReplLayout", function(cmd)
+		local arg = string.lower(cmd.args or "")
+		if arg == "" then
+			vim.notify("Julia REPL layout: " .. M.preferred_layout(), vim.log.levels.INFO)
+			return
+		end
+		if arg ~= "float" and arg ~= "split" then
+			vim.notify("Usage: :JuliaReplLayout [float|split]", vim.log.levels.WARN)
+			return
+		end
+		local layout = M.set_layout(arg)
+		vim.notify("Julia REPL layout set to " .. layout, vim.log.levels.INFO)
+	end, {
+		nargs = "?",
+		complete = function()
+			return { "float", "split" }
+		end,
+		desc = "Select preferred Julia REPL window layout",
+	})
+
 	commands_registered = true
 end
 
@@ -63,8 +89,14 @@ function M.register_provider(opts)
 	if opts.ensure_float_window then
 		provider.ensure_float_window = opts.ensure_float_window
 	end
+	if opts.ensure_split_window then
+		provider.ensure_split_window = opts.ensure_split_window
+	end
 	if opts.float_state_alive then
 		provider.float_state_alive = opts.float_state_alive
+	end
+	if opts.split_state_alive then
+		provider.split_state_alive = opts.split_state_alive
 	end
 end
 
@@ -92,6 +124,22 @@ function M.is_in_buffer()
 	return vim.g.heefoo_julia_repl_in_buffer and true or false
 end
 
+function M.preferred_layout()
+	local layout = string.lower(tostring(vim.g.heefoo_julia_repl_layout or "float"))
+	if layout ~= "split" then
+		layout = "float"
+	end
+	return layout
+end
+
+function M.set_layout(layout)
+	if layout ~= "split" then
+		layout = "float"
+	end
+	vim.g.heefoo_julia_repl_layout = layout
+	return layout
+end
+
 function M.mark_window(win)
 	if not win or not vim.api.nvim_win_is_valid(win) then
 		return
@@ -99,8 +147,8 @@ function M.mark_window(win)
 	pcall(vim.api.nvim_win_set_var, win, marker, true)
 end
 
-function M.float_state_alive()
-	local fn = provider.float_state_alive
+local function state_alive(kind)
+	local fn = provider[kind]
 	if not fn then
 		return false
 	end
@@ -111,30 +159,56 @@ function M.float_state_alive()
 	return alive and true or false
 end
 
-function M.ensure_float_visible(opts)
-	local fn = provider.ensure_float_window
-	if not fn then
+function M.float_state_alive()
+	return state_alive("float_state_alive")
+end
+
+function M.split_state_alive()
+	return state_alive("split_state_alive")
+end
+
+local function ensure_window(layout, opts)
+	opts = opts or {}
+	local enter = opts.enter
+	if layout == "split" then
+		if not M.split_state_alive() then
+			vim.cmd("JuliaReplTerm split")
+		end
+		if provider.ensure_split_window then
+			return provider.ensure_split_window(enter)
+		end
 		return nil
 	end
-	local enter = opts and opts.enter
-	return fn(enter)
+	if not M.float_state_alive() then
+		vim.cmd("JuliaReplTerm float")
+	end
+	if provider.ensure_float_window then
+		return provider.ensure_float_window(enter)
+	end
+	return nil
+end
+
+function M.ensure_visible(opts)
+	opts = opts or {}
+	local layout = opts.layout
+	if not layout then
+		if M.is_in_buffer() then
+			layout = "split"
+		else
+			layout = M.preferred_layout()
+		end
+	end
+	return ensure_window(layout, opts)
 end
 
 function M.maybe_show_float(opts)
 	if not M.autoshow_enabled() then
 		return nil
 	end
-	if M.is_in_buffer() then
-		return nil
-	end
-	if not M.float_state_alive() then
-		return nil
-	end
-	return M.ensure_float_visible(opts)
+	return ensure_window("float", opts)
 end
 
 function M.scroll_repl_to_bottom()
-	M.maybe_show_float({ enter = false })
 	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
 		local ok, mark = pcall(vim.api.nvim_win_get_var, win, marker)
 		if ok and mark then
@@ -146,6 +220,34 @@ function M.scroll_repl_to_bottom()
 			return
 		end
 	end
+end
+
+local function send_with(command)
+	local origin_win = vim.api.nvim_get_current_win()
+	local layout = M.is_in_buffer() and "split" or M.preferred_layout()
+	local target_win = M.ensure_visible({ enter = false, layout = layout })
+	vim.cmd(command)
+	vim.schedule(function()
+		if target_win and vim.api.nvim_win_is_valid(target_win) then
+			vim.api.nvim_set_current_win(target_win)
+			M.scroll_repl_to_bottom()
+		end
+		if origin_win and vim.api.nvim_win_is_valid(origin_win) then
+			vim.api.nvim_set_current_win(origin_win)
+		end
+	end)
+end
+
+function M.send_current_line()
+	send_with("JuliaREPLSend")
+end
+
+function M.send_selection()
+	send_with("JuliaREPLSendRegion")
+end
+
+function M.send_buffer()
+	send_with("%JuliaREPLSend")
 end
 
 return M

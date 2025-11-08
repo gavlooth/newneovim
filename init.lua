@@ -1195,6 +1195,37 @@ local julia_float_repl = {
 	cwd = nil,
 }
 
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "julia",
+	callback = function(args)
+		local buf = args.buf
+		local J = require("heefoo.julia_repl")
+		local opts = { buffer = buf, silent = true }
+
+		-- Send current line
+		vim.keymap.set("n", "<leader>jl", J.send_current_line, opts)
+
+		-- Send visual selection
+		vim.keymap.set("x", "<leader>js", J.send_selection, opts)
+
+		-- Send whole buffer
+		vim.keymap.set("n", "<leader>jB", J.send_buffer, opts)
+	end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "julia",
+	callback = function(args)
+		local buf = args.buf
+		local J = require("heefoo.julia_repl")
+		local opts = { buffer = buf, silent = true }
+
+		vim.keymap.set("n", "<leader>e", J.send_current_line, opts)
+		vim.keymap.set("x", "<leader>s", J.send_selection, opts)
+		vim.keymap.set("n", "<leader>b", J.send_buffer, opts)
+	end,
+})
+
 julia__stop_autoconnect_timer = function()
 	if julia_autoconnect_timer then
 		julia_autoconnect_timer:stop()

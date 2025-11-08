@@ -147,6 +147,16 @@ function M.mark_window(win)
 	pcall(vim.api.nvim_win_set_var, win, marker, true)
 end
 
+local function find_repl_win()
+	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+		local ok, mark = pcall(vim.api.nvim_win_get_var, win, marker)
+		if ok and mark then
+			return win
+		end
+	end
+	return nil
+end
+
 local function state_alive(kind)
 	local fn = provider[kind]
 	if not fn then
@@ -170,21 +180,30 @@ end
 local function ensure_window(layout, opts)
 	opts = opts or {}
 	local enter = opts.enter
-	if layout == "split" then
-		if not M.split_state_alive() then
-			vim.cmd("JuliaReplTerm split")
+	layout = layout or M.preferred_layout()
+
+	-- 1) If a REPL window is already visible, just optionally jump into it.
+	local win = find_repl_win()
+	if win and vim.api.nvim_win_is_valid(win) then
+		if enter then
+			vim.api.nvim_set_current_win(win)
 		end
-		if provider.ensure_split_window then
-			return provider.ensure_split_window(enter)
+		return win
+	end
+
+	-- 2) Otherwise, let JuliaReplTerm do its thing (it knows how to start/reopen)
+	local cmd = (layout == "split") and "JuliaReplTerm split" or "JuliaReplTerm float"
+	pcall(vim.cmd, cmd)
+
+	-- 3) After that, try to find the window again
+	win = find_repl_win()
+	if win and vim.api.nvim_win_is_valid(win) then
+		if enter then
+			vim.api.nvim_set_current_win(win)
 		end
-		return nil
+		return win
 	end
-	if not M.float_state_alive() then
-		vim.cmd("JuliaReplTerm float")
-	end
-	if provider.ensure_float_window then
-		return provider.ensure_float_window(enter)
-	end
+
 	return nil
 end
 
@@ -222,20 +241,52 @@ function M.scroll_repl_to_bottom()
 	end
 end
 
+local function reopen_existing_repl(layout, enter)
+	enter = enter or false
+
+	if layout == "split" then
+		if M.split_state_alive() and provider.ensure_split_window then
+			return provider.ensure_split_window(enter)
+		end
+	else
+		-- default: float
+		if M.float_state_alive() and provider.ensure_float_window then
+			return provider.ensure_float_window(enter)
+		end
+	end
+
+	return nil
+end
+
 local function send_with(command)
+	-- Where the eval was triggered
 	local origin_win = vim.api.nvim_get_current_win()
+
+	-- Ensure REPL is visible (this will reopen/start it via JuliaReplTerm)
 	local layout = M.is_in_buffer() and "split" or M.preferred_layout()
-	local target_win = M.ensure_visible({ enter = false, layout = layout })
-	vim.cmd(command)
-	vim.schedule(function()
-		if target_win and vim.api.nvim_win_is_valid(target_win) then
-			vim.api.nvim_set_current_win(target_win)
+	local repl_win = M.ensure_visible({ enter = false, layout = layout })
+
+	-- Run JuliaREPLSend / JuliaREPLSendRegion / %JuliaREPLSend from the origin window
+	if origin_win and vim.api.nvim_win_is_valid(origin_win) then
+		vim.api.nvim_set_current_win(origin_win)
+	end
+
+	local ok, err = pcall(vim.cmd, command)
+	if not ok then
+		vim.notify("Julia send failed: " .. err, vim.log.levels.ERROR)
+		return
+	end
+
+	-- After the REPL prints, scroll it to bottom, then restore focus
+	vim.defer_fn(function()
+		if repl_win and vim.api.nvim_win_is_valid(repl_win) then
+			vim.api.nvim_set_current_win(repl_win)
 			M.scroll_repl_to_bottom()
 		end
 		if origin_win and vim.api.nvim_win_is_valid(origin_win) then
 			vim.api.nvim_set_current_win(origin_win)
 		end
-	end)
+	end, 60)
 end
 
 function M.send_current_line()

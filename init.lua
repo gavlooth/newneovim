@@ -419,8 +419,8 @@ require("lazy").setup({
 	{ "vlime/vlime", rtp = "vim/" },
 	{ "mattn/emmet-vim" },
 
-		-- Markdown & docs
-		{ "brianhuster/live-preview.nvim" },
+	-- Markdown & docs
+	{ "brianhuster/live-preview.nvim" },
 	-- DB
 	{ "tpope/vim-dadbod" },
 	{ "kristijanhusak/vim-dadbod-ui" },
@@ -1149,7 +1149,12 @@ function M.connect_here(target_root)
 	vim.cmd("JuliaREPLConnect " .. port)
 	vim.notify("Julia REPLVim connected on port " .. port)
 end
-vim.api.nvim_create_user_command("JuliaREPLConnectHere", M.connect_here, {})
+
+vim.api.nvim_create_user_command("JuliaREPLConnectHere", function(opts)
+	local arg_root = opts and opts.args ~= "" and opts.args or nil
+	M.connect_here(arg_root)
+end, { nargs = "?" })
+
 vim.keymap.set("n", "<leader>jc", M.connect_here, { desc = "Julia: connect to project REPL" })
 
 local function julia__resolve_repl_cmd()
@@ -1179,7 +1184,6 @@ local function julia__resolve_repl_cmd()
 	end
 	return "julia -i --project=. -L ~/.julia/repl_vim.jl"
 end
-
 
 local julia_repl_helpers = require("heefoo.julia_repl")
 julia_repl_helpers.setup()

@@ -203,7 +203,6 @@ require("lazy").setup({
 			vim.cmd([[cabbrev w!! SudaWrite]])
 		end,
 	},
-	-- 1. Disable LaTeX-to-Unicode on <Tab>
 
 	-- Treesitter (+ textobjects, rainbow-delimiters)
 	{
@@ -409,11 +408,56 @@ require("lazy").setup({
 			require("conform").setup(opts)
 		end,
 	},
+	{
+		"milanglacier/yarepl.nvim",
+		config = function()
+			local yarepl = require("yarepl")
 
-	-- Lang/tools
-	--
-	--
-	{ "andreypopp/julia-repl-vim" },
+			-- Floating REPL window for Julia
+			local function float_wincmd(bufnr, name)
+				vim.api.nvim_open_win(bufnr, true, {
+					relative = "editor",
+					row = math.floor(vim.o.lines * 0.2),
+					col = math.floor(vim.o.columns * 0.48),
+					width = math.floor(vim.o.columns * 0.5),
+					height = math.floor(vim.o.lines * 0.6),
+					style = "minimal",
+					border = "rounded",
+					title = name or "Julia REPL",
+					title_pos = "center",
+				})
+			end
+
+			-- Dynamic Julia command: project.nvim root -> cwd -> "."
+			local function julia_cmd()
+				local root
+
+				local ok, project = pcall(require, "project_nvim.project")
+				if ok and project and project.get_project_root then
+					local detected = project.get_project_root()
+					if type(detected) == "string" and detected ~= "" then
+						root = detected
+					end
+				end
+
+				if not root or root == "" then
+					root = vim.loop.cwd() or vim.fn.getcwd() or "."
+				end
+
+				return { "julia", "-i", "--project=" .. root }
+			end
+
+			yarepl.setup({
+				metas = {
+					julia = {
+						cmd = julia_cmd, -- <== dynamic now
+						formatter = "trim_empty_lines",
+						wincmd = float_wincmd,
+					},
+				},
+			})
+		end,
+	},
 	{ "JuliaEditorSupport/julia-vim" },
 	{ "Olical/conjure" },
 	{ "vlime/vlime", rtp = "vim/" },
@@ -421,6 +465,7 @@ require("lazy").setup({
 
 	-- Markdown & docs
 	{ "brianhuster/live-preview.nvim" },
+
 	-- DB
 	{ "tpope/vim-dadbod" },
 	{ "kristijanhusak/vim-dadbod-ui" },
@@ -500,8 +545,6 @@ require("lazy").setup({
 			"nvim-telescope/telescope.nvim",
 		},
 	},
-
-	-- DAP (+ UI + Julia)
 	{
 		"mfussenegger/nvim-dap",
 		dependencies = {
@@ -513,8 +556,10 @@ require("lazy").setup({
 		config = function()
 			local dap = require("dap")
 			local ui = require("dapui")
+
 			ui.setup()
 			require("nvim-dap-julia").setup()
+
 			vim.keymap.set("n", "<space>b", dap.toggle_breakpoint)
 			vim.keymap.set("n", "<space>B", dap.run_to_cursor)
 			vim.keymap.set("n", "<F1>", dap.continue)
@@ -522,6 +567,7 @@ require("lazy").setup({
 			vim.keymap.set("n", "<F3>", dap.step_over)
 			vim.keymap.set("n", "<F4>", dap.step_out)
 			vim.keymap.set("n", "<F12>", dap.restart)
+
 			dap.listeners.before.attach.dapui_config = function()
 				ui.open()
 			end
@@ -549,6 +595,7 @@ require("lazy").setup({
 	-- Parinfer
 	{ "gpanders/nvim-parinfer" },
 })
+
 -- -------------------------------------------------------------------------
 -- Keymaps
 -- -------------------------------------------------------------------------
@@ -588,9 +635,6 @@ map("n", ",P", function()
 		vim.notify("Parinfer command not found", vim.log.levels.WARN)
 	end
 end, { desc = "Parinfer Toggle" })
-
--- Markdown Preview (live-preview.nvim provides browser rendering)
--- map("n", "<leader>mp", "<Cmd>PeekOpen<CR>", { noremap = true, silent = false })
 
 -- Multiple Cursors
 map({ "n", "x" }, "<C-j>", "<Cmd>MultipleCursorsAddDown<CR>")
@@ -637,7 +681,7 @@ local function root_with(markers, fname)
 	return f and vim.fs.dirname(f) or vim.fs.dirname(fname)
 end
 
--- Capabilities (COQ-aware if present)
+-- Capabilities
 local function make_caps()
 	local caps = vim.lsp.protocol.make_client_capabilities()
 	return caps
@@ -665,6 +709,8 @@ local function start_lsp_once(name, make_cfg, bufnr)
 end
 
 -- Julia (LanguageServer.jl)
+-- Julia + yarepl keymaps
+-- Julia (LanguageServer.jl)
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "julia",
 	callback = function(args)
@@ -682,8 +728,12 @@ vim.api.nvim_create_autocmd("FileType", {
 		end
 
 		local fname = vim.api.nvim_buf_get_name(bufnr)
-		local proj =
-			vim.fs.find("Project.toml", { upward = true, path = vim.fs.dirname(fname), type = "file", limit = 1 })[1]
+		local proj = vim.fs.find("Project.toml", {
+			upward = true,
+			path = vim.fs.dirname(fname),
+			type = "file",
+			limit = 1,
+		})[1]
 		if proj then
 			vim.env.JULIA_PROJECT = vim.fs.dirname(proj)
 		end
@@ -695,14 +745,14 @@ vim.api.nvim_create_autocmd("FileType", {
 			"--project=@v1.12",
 			"-e",
 			[[
-        using LanguageServer, Pkg
-        depot_path = get(ENV, "JULIA_DEPOT_PATH", "")
-        env_path = let p = Base.current_project(pwd()); p === nothing ? pwd() : dirname(p) end
-        @info "Starting LanguageServer (modern 4-arg launcher)" env_path depot_path VERSION=VERSION
-        server = LanguageServer.LanguageServerInstance(stdin, stdout, env_path, depot_path)
-        server.runlinter = true
-        run(server)
-      ]],
+using LanguageServer, Pkg
+depot_path = get(ENV, "JULIA_DEPOT_PATH", "")
+env_path = let p = Base.current_project(pwd()); p === nothing ? pwd() : dirname(p) end
+@info "Starting LanguageServer (modern 4-arg launcher)" env_path depot_path VERSION=VERSION
+server = LanguageServer.LanguageServerInstance(stdin, stdout, env_path, depot_path)
+server.runlinter = true
+run(server)
+]],
 		}
 
 		vim.lsp.start({
@@ -1086,398 +1136,8 @@ vim.api.nvim_create_user_command("LspInfoNative", function()
 end, { desc = "Show basic info about attached LSP clients" })
 
 -- -------------------------------------------------------------------------
--- Julia REPLVim auto-connect helpers
--- -------------------------------------------------------------------------
-local M = {}
-local uv = vim.loop
-if vim.g.heefoo_julia_repl_cmd == nil then
-	local default_julia_bin = vim.fn.exepath("julia")
-	if default_julia_bin ~= "" then
-		vim.g.heefoo_julia_repl_cmd = "julia -i --project=. -L ~/.julia/repl_vim.jl"
-	end
-end
-local julia_autoconnect_timer
-local julia__stop_autoconnect_timer
-local julia__start_autoconnect
-local function exists(p)
-	return uv.fs_stat(p) ~= nil
-end
-local function find_project_root(start_dir)
-	local ok, project = pcall(require, "project_nvim.project")
-	if ok and project and project.get_project_root then
-		local detected = project.get_project_root()
-		if type(detected) == "string" and detected ~= "" then
-			return detected
-		end
-	end
-	local dir = start_dir or uv.cwd()
-	while true do
-		if exists(dir .. "/Project.toml") or exists(dir .. "/.git") then
-			return dir
-		end
-		local parent = vim.fn.fnamemodify(dir, ":h")
-		if parent == dir then
-			return start_dir
-		end
-		dir = parent
-	end
-end
-local function read_portfile(root)
-	local f = io.open(root .. "/.replvim-port", "r")
-	if not f then
-		return nil
-	end
-	local line = f:read("*l")
-	f:close()
-	if not line then
-		return nil
-	end
-	local host, port = line:match("([^:]+):(%d+)")
-	if not port then
-		return nil
-	end
-	return host, tonumber(port)
-end
-function M.connect_here(target_root)
-	julia__stop_autoconnect_timer()
-	local root = target_root or find_project_root(uv.cwd()) or uv.cwd()
-	local host, port = read_portfile(root)
-	if not port then
-		vim.notify("No .replvim-port found in " .. root .. ". Run your `jv` first.", vim.log.levels.ERROR)
-		return
-	end
-	vim.cmd("JuliaREPLConnect " .. port)
-	vim.notify("Julia REPLVim connected on port " .. port)
-end
-
-vim.api.nvim_create_user_command("JuliaREPLConnectHere", function(opts)
-	local arg_root = opts and opts.args ~= "" and opts.args or nil
-	M.connect_here(arg_root)
-end, { nargs = "?" })
-
-vim.keymap.set("n", "<leader>jc", M.connect_here, { desc = "Julia: connect to project REPL" })
-
-local function julia__resolve_repl_cmd()
-	local custom = vim.g.heefoo_julia_repl_cmd
-	if custom ~= nil then
-		if type(custom) == "function" then
-			local ok, value = pcall(custom)
-			if ok then
-				custom = value
-			else
-				custom = nil
-			end
-		end
-		if type(custom) == "string" then
-			if vim.trim(custom) ~= "" then
-				return custom
-			end
-		elseif type(custom) == "table" then
-			if #custom > 0 then
-				return custom
-			end
-		end
-	end
-	local julia_bin = vim.fn.exepath("julia")
-	if julia_bin == "" then
-		return nil, "Julia binary not found on PATH. Set vim.g.heefoo_julia_repl_cmd to override."
-	end
-	return "julia -i --project=. -L ~/.julia/repl_vim.jl"
-end
-
-local julia_repl_helpers = require("heefoo.julia_repl")
-julia_repl_helpers.setup()
-
-local julia_float_repl = {
-	buf = nil,
-	win = nil,
-	job = nil,
-	cwd = nil,
-}
-
-vim.api.nvim_create_autocmd("FileType", {
-	pattern = "julia",
-	callback = function(args)
-		local buf = args.buf
-		local J = require("heefoo.julia_repl")
-		local opts = { buffer = buf, silent = true }
-
-		-- Send current line
-		vim.keymap.set("n", "<leader>jl", J.send_current_line, opts)
-
-		-- Send visual selection
-		vim.keymap.set("x", "<leader>js", J.send_selection, opts)
-
-		-- Send whole buffer
-		vim.keymap.set("n", "<leader>jB", J.send_buffer, opts)
-	end,
-})
-
-vim.api.nvim_create_autocmd("FileType", {
-	pattern = "julia",
-	callback = function(args)
-		local buf = args.buf
-		local J = require("heefoo.julia_repl")
-		local opts = { buffer = buf, silent = true }
-
-		vim.keymap.set("n", "<leader>e", J.send_current_line, opts)
-		vim.keymap.set("x", "<leader>s", J.send_selection, opts)
-		vim.keymap.set("n", "<leader>b", J.send_buffer, opts)
-	end,
-})
-
-julia__stop_autoconnect_timer = function()
-	if julia_autoconnect_timer then
-		julia_autoconnect_timer:stop()
-		julia_autoconnect_timer:close()
-		julia_autoconnect_timer = nil
-	end
-end
-
-julia__start_autoconnect = function(root)
-	if not root or root == "" then
-		return
-	end
-	julia__stop_autoconnect_timer()
-	local attempts = 0
-	local max_attempts = 40
-	julia_autoconnect_timer = uv.new_timer()
-	julia_autoconnect_timer:start(400, 400, function()
-		attempts = attempts + 1
-		vim.schedule(function()
-			local _, port = read_portfile(root)
-			if port then
-				julia__stop_autoconnect_timer()
-				local ok, err = pcall(M.connect_here, root)
-				if not ok then
-					vim.notify("Julia auto-connect failed: " .. tostring(err), vim.log.levels.ERROR)
-				end
-				return
-			end
-			if attempts >= max_attempts then
-				julia__stop_autoconnect_timer()
-				vim.notify("Julia auto-connect timed out waiting for .replvim-port in " .. root, vim.log.levels.WARN)
-			end
-		end)
-	end)
-end
-
-local function julia__float_window_config()
-	local available_width = math.max(1, vim.o.columns - 4)
-	local available_height = math.max(1, vim.o.lines - 4)
-	local width = math.min(math.max(60, math.floor(vim.o.columns * 0.5)), available_width)
-	local height = math.min(math.max(18, math.floor(vim.o.lines * 0.4)), available_height)
-	local margin_row, margin_col = 1, 2
-	local row = margin_row
-	local col = math.max(margin_col, vim.o.columns - width - margin_col)
-	return {
-		relative = "editor",
-		row = row,
-		col = col,
-		width = width,
-		height = height,
-		style = "minimal",
-		border = "rounded",
-		title = " Julia REPL ",
-		title_pos = "center",
-		zindex = 40,
-	}
-end
-
-local function julia__hide_float_window()
-	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		vim.api.nvim_win_close(julia_float_repl.win, true)
-		julia_float_repl.win = nil
-		return true
-	end
-	julia_float_repl.win = nil
-	return false
-end
-
-local function julia__reset_float_state()
-	julia__hide_float_window()
-	if julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
-		pcall(vim.api.nvim_buf_delete, julia_float_repl.buf, { force = true })
-	end
-	julia_float_repl.buf = nil
-	julia_float_repl.job = nil
-	julia_float_repl.cwd = nil
-end
-
-local function julia__ensure_float_window(enter)
-	if not (julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf)) then
-		return nil
-	end
-	local focus = true
-	if enter ~= nil then
-		focus = enter and true or false
-	end
-	local config = julia__float_window_config()
-	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		vim.api.nvim_win_set_config(julia_float_repl.win, config)
-		julia_repl_helpers.mark_window(julia_float_repl.win)
-		local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf or 0)
-		if lines and lines > 0 then
-			pcall(vim.api.nvim_win_set_cursor, julia_float_repl.win, { lines, 0 })
-		end
-		if focus then
-			vim.api.nvim_set_current_win(julia_float_repl.win)
-		end
-		return julia_float_repl.win
-	end
-	local win = vim.api.nvim_open_win(julia_float_repl.buf, focus, config)
-	if not win then
-		return nil
-	end
-	vim.api.nvim_win_set_option(win, "winblend", 8)
-	julia_float_repl.win = win
-	julia_repl_helpers.mark_window(win)
-	local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf or 0)
-	if lines and lines > 0 then
-		pcall(vim.api.nvim_win_set_cursor, win, { lines, 0 })
-	end
-	julia_repl_helpers.set_in_buffer(false)
-	return win
-end
-
-local function julia__float_state_alive()
-	if julia_float_repl.buf and not vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
-		julia_float_repl.buf = nil
-	end
-	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia_float_repl.win = nil
-	end
-	return julia_float_repl.buf ~= nil and julia_float_repl.job ~= nil
-end
-
-local function julia__open_repl_terminal(layout)
-	local mode = (layout or "float"):lower()
-	if mode == "hide" then
-		if julia__hide_float_window() then
-			vim.notify("Julia REPL hidden (process still running).", vim.log.levels.INFO)
-		elseif julia__float_state_alive() then
-			vim.notify("Julia REPL float is already hidden.", vim.log.levels.INFO)
-		else
-			vim.notify("No Julia REPL float to hide.", vim.log.levels.WARN)
-		end
-		return
-	end
-	local repl_cmd, cmd_err = julia__resolve_repl_cmd()
-	if not repl_cmd then
-		vim.notify(cmd_err or "Julia binary not found on PATH.", vim.log.levels.ERROR)
-		return
-	end
-	if mode ~= "split" and mode ~= "float" then
-		vim.notify("Unknown JuliaReplTerm layout '" .. mode .. "', defaulting to float.", vim.log.levels.WARN)
-		mode = "float"
-	end
-	local root = find_project_root(uv.cwd()) or uv.cwd()
-	if mode == "float" and julia__float_state_alive() then
-		if not (julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win)) then
-			local win = julia__ensure_float_window()
-			if not win then
-				julia__reset_float_state()
-			else
-				vim.cmd("startinsert")
-				return
-			end
-		else
-			vim.api.nvim_set_current_win(julia_float_repl.win)
-			vim.cmd("startinsert")
-			return
-		end
-	end
-	local buf, win
-	local term_opts = { cwd = root }
-	if mode == "split" then
-		julia_repl_helpers.set_in_buffer(true)
-		vim.cmd("botright 15split")
-		win = vim.api.nvim_get_current_win()
-		buf = vim.api.nvim_get_current_buf()
-		julia_repl_helpers.mark_window(win)
-		term_opts.on_exit = function()
-			vim.schedule(function()
-				julia__stop_autoconnect_timer()
-			end)
-		end
-	else
-		julia_repl_helpers.set_in_buffer(false)
-		buf = vim.api.nvim_create_buf(false, true)
-		julia_float_repl.buf = buf
-		julia_float_repl.cwd = root
-		vim.api.nvim_buf_set_option(buf, "bufhidden", "hide")
-		vim.api.nvim_buf_set_option(buf, "filetype", "julia")
-		win = julia__ensure_float_window()
-		if not win then
-			julia_float_repl.buf = nil
-			vim.notify("Unable to create Julia REPL floating window.", vim.log.levels.ERROR)
-			return
-		end
-		local function hide_float()
-			julia__hide_float_window()
-		end
-		vim.keymap.set("n", "q", hide_float, { buffer = buf, nowait = true, silent = true })
-		vim.keymap.set("n", "<Esc>", hide_float, { buffer = buf, nowait = true, silent = true })
-		vim.keymap.set("t", "<M-q>", function()
-			vim.schedule(hide_float)
-		end, { buffer = buf, silent = true, desc = "Hide Julia REPL float" })
-		term_opts.on_exit = function()
-			vim.schedule(function()
-				julia__stop_autoconnect_timer()
-				julia__reset_float_state()
-			end)
-		end
-	end
-	local job = vim.fn.termopen(repl_cmd, term_opts)
-	if job <= 0 then
-		vim.notify("Failed to start Julia REPL (termopen returned " .. tostring(job) .. ").", vim.log.levels.ERROR)
-		if mode == "float" then
-			julia__reset_float_state()
-		end
-		return
-	end
-	if mode == "float" then
-		julia_float_repl.job = job
-	end
-	julia__start_autoconnect(root)
-	vim.cmd("startinsert")
-	if mode == "float" and julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia_repl_helpers.mark_window(julia_float_repl.win)
-	elseif mode == "split" and win and vim.api.nvim_win_is_valid(win) then
-		julia_repl_helpers.mark_window(win)
-	end
-	julia_repl_helpers.set_in_buffer(mode == "split")
-	vim.notify("Julia REPL started in " .. root)
-end
-
-vim.api.nvim_create_user_command("JuliaReplTerm", function(cmd)
-	julia__open_repl_terminal(cmd.args ~= "" and cmd.args or "float")
-end, {
-	nargs = "?",
-	complete = function()
-		return { "float", "split", "hide" }
-	end,
-	desc = "Open (or hide) a Julia REPL terminal",
-})
-
-julia_repl_helpers.register_provider({
-	ensure_float_window = julia__ensure_float_window,
-	ensure_split_window = function(enter)
-		if not (julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win)) then
-			return nil
-		end
-		if enter then
-			vim.api.nvim_set_current_win(julia_float_repl.win)
-		end
-		return julia_float_repl.win
-	end,
-	float_state_alive = julia__float_state_alive,
-	split_state_alive = function()
-		return julia_repl_helpers.is_in_buffer() and julia__float_state_alive()
-	end,
-})
-
 -- Conjure eval shortcuts (non-Julia filetypes)
+-- -------------------------------------------------------------------------
 do
 	local conjure_ft_list = vim.g["conjure#filetypes"] or {}
 	local conjure_patterns = (#conjure_ft_list > 0) and conjure_ft_list or { "*" }
@@ -1487,7 +1147,7 @@ do
 		if ok and mapped then
 			return
 		end
-		local function map(mode, lhs, rhs, desc, extra)
+		local function map_local(mode, lhs, rhs, desc, extra)
 			local opts = { buffer = bufnr, silent = true, desc = desc }
 			if extra then
 				for k, v in pairs(extra) do
@@ -1496,11 +1156,17 @@ do
 			end
 			vim.keymap.set(mode, lhs, rhs, opts)
 		end
-		map("n", "<localleader>ee", "<Plug>(ConjureEvalCurrentForm)", "Conjure: eval current form", { remap = true })
-		map("n", "<localleader>er", "<Plug>(ConjureEvalRootForm)", "Conjure: eval root form", { remap = true })
-		map("n", "<localleader>ef", "<Plug>(ConjureEvalFile)", "Conjure: eval file", { remap = true })
-		map("n", "<localleader>el", "<Plug>(ConjureLogToggle)", "Conjure: toggle log", { remap = true })
-		map({ "x", "s" }, "<localleader>ee", ":ConjureEval<CR>", "Conjure: eval selection")
+		map_local(
+			"n",
+			"<localleader>ee",
+			"<Plug>(ConjureEvalCurrentForm)",
+			"Conjure: eval current form",
+			{ remap = true }
+		)
+		map_local("n", "<localleader>er", "<Plug>(ConjureEvalRootForm)", "Conjure: eval root form", { remap = true })
+		map_local("n", "<localleader>ef", "<Plug>(ConjureEvalFile)", "Conjure: eval file", { remap = true })
+		map_local("n", "<localleader>el", "<Plug>(ConjureLogToggle)", "Conjure: toggle log", { remap = true })
+		map_local({ "x", "s" }, "<localleader>ee", ":ConjureEval<CR>", "Conjure: eval selection")
 		vim.api.nvim_buf_set_var(bufnr, "heefoo_conjure_maps", true)
 	end
 
@@ -1516,18 +1182,20 @@ do
 	})
 end
 
--- Lua
+-- -------------------------------------------------------------------------
+-- Diffview config
+-- -------------------------------------------------------------------------
 local actions = require("diffview.actions")
 
 require("diffview").setup({
-	diff_binaries = false, -- Show diffs for binaries
-	enhanced_diff_hl = false, -- See |diffview-config-enhanced_diff_hl|
-	git_cmd = { "git" }, -- The git executable followed by default args.
-	hg_cmd = { "hg" }, -- The hg executable followed by default args.
-	use_icons = true, -- Requires nvim-web-devicons
-	show_help_hints = true, -- Show hints for how to open the help panel
-	watch_index = true, -- Update views and index buffers when the git index changes.
-	icons = { -- Only applies when use_icons is true.
+	diff_binaries = false,
+	enhanced_diff_hl = false,
+	git_cmd = { "git" },
+	hg_cmd = { "hg" },
+	use_icons = true,
+	show_help_hints = true,
+	watch_index = true,
+	icons = {
 		folder_closed = "",
 		folder_open = "",
 	},
@@ -1537,157 +1205,81 @@ require("diffview").setup({
 		done = "✓",
 	},
 	view = {
-		-- Configure the layout and behavior of different types of views.
-		-- Available layouts:
-		--  'diff1_plain'
-		--    |'diff2_horizontal'
-		--    |'diff2_vertical'
-		--    |'diff3_horizontal'
-		--    |'diff3_vertical'
-		--    |'diff3_mixed'
-		--    |'diff4_mixed'
-		-- For more info, see |diffview-config-view.x.layout|.
 		default = {
-			-- Config for changed files, and staged files in diff views.
 			layout = "diff2_horizontal",
-			disable_diagnostics = false, -- Temporarily disable diagnostics for diff buffers while in the view.
-			winbar_info = false, -- See |diffview-config-view.x.winbar_info|
+			disable_diagnostics = false,
+			winbar_info = false,
 		},
 		merge_tool = {
-			-- Config for conflicted files in diff views during a merge or rebase.
 			layout = "diff3_horizontal",
-			disable_diagnostics = true, -- Temporarily disable diagnostics for diff buffers while in the view.
-			winbar_info = true, -- See |diffview-config-view.x.winbar_info|
+			disable_diagnostics = true,
+			winbar_info = true,
 		},
 		file_history = {
-			-- Config for changed files in file history views.
 			layout = "diff2_horizontal",
-			disable_diagnostics = false, -- Temporarily disable diagnostics for diff buffers while in the view.
-			winbar_info = false, -- See |diffview-config-view.x.winbar_info|
+			disable_diagnostics = false,
+			winbar_info = false,
 		},
 	},
 	file_panel = {
-		listing_style = "tree", -- One of 'list' or 'tree'
-		tree_options = { -- Only applies when listing_style is 'tree'
-			flatten_dirs = true, -- Flatten dirs that only contain one single dir
-			folder_statuses = "only_folded", -- One of 'never', 'only_folded' or 'always'.
+		listing_style = "tree",
+		tree_options = {
+			flatten_dirs = true,
+			folder_statuses = "only_folded",
 		},
-		win_config = { -- See |diffview-config-win_config|
+		win_config = {
 			position = "left",
 			width = 35,
 			win_opts = {},
 		},
 	},
 	file_history_panel = {
-		log_options = { -- See |diffview-config-log_options|
+		log_options = {
 			git = {
-				single_file = {
-					diff_merges = "combined",
-				},
-				multi_file = {
-					diff_merges = "first-parent",
-				},
+				single_file = { diff_merges = "combined" },
+				multi_file = { diff_merges = "first-parent" },
 			},
 			hg = {
 				single_file = {},
 				multi_file = {},
 			},
 		},
-		win_config = { -- See |diffview-config-win_config|
+		win_config = {
 			position = "bottom",
 			height = 16,
 			win_opts = {},
 		},
 	},
-	commit_log_panel = {
-		win_config = {}, -- See |diffview-config-win_config|
-	},
-	default_args = { -- Default args prepended to the arg-list for the listed commands
+	commit_log_panel = { win_config = {} },
+	default_args = {
 		DiffviewOpen = {},
 		DiffviewFileHistory = {},
 	},
-	hooks = {}, -- See |diffview-config-hooks|
+	hooks = {},
 	keymaps = {
-		disable_defaults = false, -- Disable the default keymaps
+		disable_defaults = false,
 		view = {
-			-- The `view` bindings are active in the diff buffers, only when the current
-			-- tabpage is a Diffview.
-			{
-				"n",
-				"<tab>",
-				actions.select_next_entry,
-				{ desc = "Open the diff for the next file" },
-			},
-			{
-				"n",
-				"<s-tab>",
-				actions.select_prev_entry,
-				{ desc = "Open the diff for the previous file" },
-			},
-			{
-				"n",
-				"[F",
-				actions.select_first_entry,
-				{ desc = "Open the diff for the first file" },
-			},
-			{
-				"n",
-				"]F",
-				actions.select_last_entry,
-				{ desc = "Open the diff for the last file" },
-			},
-			{
-				"n",
-				"gf",
-				actions.goto_file_edit,
-				{ desc = "Open the file in the previous tabpage" },
-			},
+			{ "n", "<tab>", actions.select_next_entry, { desc = "Open the diff for the next file" } },
+			{ "n", "<s-tab>", actions.select_prev_entry, { desc = "Open the diff for the previous file" } },
+			{ "n", "[F", actions.select_first_entry, { desc = "Open the diff for the first file" } },
+			{ "n", "]F", actions.select_last_entry, { desc = "Open the diff for the last file" } },
+			{ "n", "gf", actions.goto_file_edit, { desc = "Open the file in the previous tabpage" } },
 			{ "n", "<C-w><C-f>", actions.goto_file_split, { desc = "Open the file in a new split" } },
 			{ "n", "<C-w>gf", actions.goto_file_tab, { desc = "Open the file in a new tabpage" } },
 			{ "n", "<leader>e", actions.focus_files, { desc = "Bring focus to the file panel" } },
 			{ "n", "<leader>b", actions.toggle_files, { desc = "Toggle the file panel." } },
-			{
-				"n",
-				"g<C-x>",
-				actions.cycle_layout,
-				{ desc = "Cycle through available layouts." },
-			},
-			{
-				"n",
-				"[x",
-				actions.prev_conflict,
-				{ desc = "In the merge-tool: jump to the previous conflict" },
-			},
-			{
-				"n",
-				"]x",
-				actions.next_conflict,
-				{ desc = "In the merge-tool: jump to the next conflict" },
-			},
-			{
-				"n",
-				"<leader>co",
-				actions.conflict_choose("ours"),
-				{ desc = "Choose the OURS version of a conflict" },
-			},
+			{ "n", "g<C-x>", actions.cycle_layout, { desc = "Cycle through available layouts." } },
+			{ "n", "[x", actions.prev_conflict, { desc = "In the merge-tool: jump to the previous conflict" } },
+			{ "n", "]x", actions.next_conflict, { desc = "In the merge-tool: jump to the next conflict" } },
+			{ "n", "<leader>co", actions.conflict_choose("ours"), { desc = "Choose the OURS version of a conflict" } },
 			{
 				"n",
 				"<leader>ct",
 				actions.conflict_choose("theirs"),
 				{ desc = "Choose the THEIRS version of a conflict" },
 			},
-			{
-				"n",
-				"<leader>cb",
-				actions.conflict_choose("base"),
-				{ desc = "Choose the BASE version of a conflict" },
-			},
-			{
-				"n",
-				"<leader>ca",
-				actions.conflict_choose("all"),
-				{ desc = "Choose all the versions of a conflict" },
-			},
+			{ "n", "<leader>cb", actions.conflict_choose("base"), { desc = "Choose the BASE version of a conflict" } },
+			{ "n", "<leader>ca", actions.conflict_choose("all"), { desc = "Choose all the versions of a conflict" } },
 			{ "n", "dx", actions.conflict_choose("none"), { desc = "Delete the conflict region" } },
 			{
 				"n",
@@ -1721,15 +1313,12 @@ require("diffview").setup({
 			},
 		},
 		diff1 = {
-			-- Mappings in single window diff layouts
 			{ "n", "g?", actions.help({ "view", "diff1" }), { desc = "Open the help panel" } },
 		},
 		diff2 = {
-			-- Mappings in 2-way diff layouts
 			{ "n", "g?", actions.help({ "view", "diff2" }), { desc = "Open the help panel" } },
 		},
 		diff3 = {
-			-- Mappings in 3-way diff layouts
 			{
 				{ "n", "x" },
 				"2do",
@@ -1745,7 +1334,6 @@ require("diffview").setup({
 			{ "n", "g?", actions.help({ "view", "diff3" }), { desc = "Open the help panel" } },
 		},
 		diff4 = {
-			-- Mappings in 4-way diff layouts
 			{
 				{ "n", "x" },
 				"1do",
@@ -1767,74 +1355,19 @@ require("diffview").setup({
 			{ "n", "g?", actions.help({ "view", "diff4" }), { desc = "Open the help panel" } },
 		},
 		file_panel = {
-			{
-				"n",
-				"j",
-				actions.next_entry,
-				{ desc = "Bring the cursor to the next file entry" },
-			},
-			{
-				"n",
-				"<down>",
-				actions.next_entry,
-				{ desc = "Bring the cursor to the next file entry" },
-			},
-			{
-				"n",
-				"k",
-				actions.prev_entry,
-				{ desc = "Bring the cursor to the previous file entry" },
-			},
-			{
-				"n",
-				"<up>",
-				actions.prev_entry,
-				{ desc = "Bring the cursor to the previous file entry" },
-			},
-			{
-				"n",
-				"<cr>",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"o",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"l",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"<2-LeftMouse>",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"-",
-				actions.toggle_stage_entry,
-				{ desc = "Stage / unstage the selected entry" },
-			},
-			{
-				"n",
-				"s",
-				actions.toggle_stage_entry,
-				{ desc = "Stage / unstage the selected entry" },
-			},
+			{ "n", "j", actions.next_entry, { desc = "Bring the cursor to the next file entry" } },
+			{ "n", "<down>", actions.next_entry, { desc = "Bring the cursor to the next file entry" } },
+			{ "n", "k", actions.prev_entry, { desc = "Bring the cursor to the previous file entry" } },
+			{ "n", "<up>", actions.prev_entry, { desc = "Bring the cursor to the previous file entry" } },
+			{ "n", "<cr>", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "o", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "l", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "<2-LeftMouse>", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "-", actions.toggle_stage_entry, { desc = "Stage / unstage the selected entry" } },
+			{ "n", "s", actions.toggle_stage_entry, { desc = "Stage / unstage the selected entry" } },
 			{ "n", "S", actions.stage_all, { desc = "Stage all entries" } },
 			{ "n", "U", actions.unstage_all, { desc = "Unstage all entries" } },
-			{
-				"n",
-				"X",
-				actions.restore_entry,
-				{ desc = "Restore entry to the state on the left side" },
-			},
+			{ "n", "X", actions.restore_entry, { desc = "Restore entry to the state on the left side" } },
 			{ "n", "L", actions.open_commit_log, { desc = "Open the commit log panel" } },
 			{ "n", "zo", actions.open_fold, { desc = "Expand fold" } },
 			{ "n", "h", actions.close_fold, { desc = "Collapse fold" } },
@@ -1844,72 +1377,17 @@ require("diffview").setup({
 			{ "n", "zM", actions.close_all_folds, { desc = "Collapse all folds" } },
 			{ "n", "<c-b>", actions.scroll_view(-0.25), { desc = "Scroll the view up" } },
 			{ "n", "<c-f>", actions.scroll_view(0.25), { desc = "Scroll the view down" } },
-			{
-				"n",
-				"<tab>",
-				actions.select_next_entry,
-				{ desc = "Open the diff for the next file" },
-			},
-			{
-				"n",
-				"<s-tab>",
-				actions.select_prev_entry,
-				{ desc = "Open the diff for the previous file" },
-			},
-			{
-				"n",
-				"[F",
-				actions.select_first_entry,
-				{ desc = "Open the diff for the first file" },
-			},
-			{
-				"n",
-				"]F",
-				actions.select_last_entry,
-				{ desc = "Open the diff for the last file" },
-			},
-			{
-				"n",
-				"gf",
-				actions.goto_file_edit,
-				{ desc = "Open the file in the previous tabpage" },
-			},
-			{
-				"n",
-				"<C-w><C-f>",
-				actions.goto_file_split,
-				{ desc = "Open the file in a new split" },
-			},
-			{
-				"n",
-				"<C-w>gf",
-				actions.goto_file_tab,
-				{ desc = "Open the file in a new tabpage" },
-			},
-			{
-				"n",
-				"i",
-				actions.listing_style,
-				{ desc = "Toggle between 'list' and 'tree' views" },
-			},
-			{
-				"n",
-				"f",
-				actions.toggle_flatten_dirs,
-				{ desc = "Flatten empty subdirectories in tree listing style" },
-			},
-			{
-				"n",
-				"R",
-				actions.refresh_files,
-				{ desc = "Update stats and entries in the file list" },
-			},
-			{
-				"n",
-				"<leader>e",
-				actions.focus_files,
-				{ desc = "Bring focus to the file panel" },
-			},
+			{ "n", "<tab>", actions.select_next_entry, { desc = "Open the diff for the next file" } },
+			{ "n", "<s-tab>", actions.select_prev_entry, { desc = "Open the diff for the previous file" } },
+			{ "n", "[F", actions.select_first_entry, { desc = "Open the diff for the first file" } },
+			{ "n", "]F", actions.select_last_entry, { desc = "Open the diff for the last file" } },
+			{ "n", "gf", actions.goto_file_edit, { desc = "Open the file in the previous tabpage" } },
+			{ "n", "<C-w><C-f>", actions.goto_file_split, { desc = "Open the file in a new split" } },
+			{ "n", "<C-w>gf", actions.goto_file_tab, { desc = "Open the file in a new tabpage" } },
+			{ "n", "i", actions.listing_style, { desc = "Toggle between 'list' and 'tree' views" } },
+			{ "n", "f", actions.toggle_flatten_dirs, { desc = "Flatten empty subdirectories in tree listing style" } },
+			{ "n", "R", actions.refresh_files, { desc = "Update stats and entries in the file list" } },
+			{ "n", "<leader>e", actions.focus_files, { desc = "Bring focus to the file panel" } },
 			{ "n", "<leader>b", actions.toggle_files, { desc = "Toggle the file panel" } },
 			{ "n", "g<C-x>", actions.cycle_layout, { desc = "Cycle available layouts" } },
 			{ "n", "[x", actions.prev_conflict, { desc = "Go to the previous conflict" } },
@@ -1948,101 +1426,31 @@ require("diffview").setup({
 		},
 		file_history_panel = {
 			{ "n", "g!", actions.options, { desc = "Open the option panel" } },
-			{
-				"n",
-				"<C-A-d>",
-				actions.open_in_diffview,
-				{ desc = "Open the entry under the cursor in a diffview" },
-			},
-			{
-				"n",
-				"y",
-				actions.copy_hash,
-				{ desc = "Copy the commit hash of the entry under the cursor" },
-			},
+			{ "n", "<C-A-d>", actions.open_in_diffview, { desc = "Open the entry under the cursor in a diffview" } },
+			{ "n", "y", actions.copy_hash, { desc = "Copy the commit hash of the entry under the cursor" } },
 			{ "n", "L", actions.open_commit_log, { desc = "Show commit details" } },
-			{
-				"n",
-				"X",
-				actions.restore_entry,
-				{ desc = "Restore file to the state from the selected entry" },
-			},
+			{ "n", "X", actions.restore_entry, { desc = "Restore file to the state from the selected entry" } },
 			{ "n", "zo", actions.open_fold, { desc = "Expand fold" } },
 			{ "n", "zc", actions.close_fold, { desc = "Collapse fold" } },
 			{ "n", "h", actions.close_fold, { desc = "Collapse fold" } },
 			{ "n", "za", actions.toggle_fold, { desc = "Toggle fold" } },
 			{ "n", "zR", actions.open_all_folds, { desc = "Expand all folds" } },
 			{ "n", "zM", actions.close_all_folds, { desc = "Collapse all folds" } },
-			{
-				"n",
-				"j",
-				actions.next_entry,
-				{ desc = "Bring the cursor to the next file entry" },
-			},
-			{
-				"n",
-				"<down>",
-				actions.next_entry,
-				{ desc = "Bring the cursor to the next file entry" },
-			},
-			{
-				"n",
-				"k",
-				actions.prev_entry,
-				{ desc = "Bring the cursor to the previous file entry" },
-			},
-			{
-				"n",
-				"<up>",
-				actions.prev_entry,
-				{ desc = "Bring the cursor to the previous file entry" },
-			},
-			{
-				"n",
-				"<cr>",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"o",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"l",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
-			{
-				"n",
-				"<2-LeftMouse>",
-				actions.select_entry,
-				{ desc = "Open the diff for the selected entry" },
-			},
+			{ "n", "j", actions.next_entry, { desc = "Bring the cursor to the next file entry" } },
+			{ "n", "<down>", actions.next_entry, { desc = "Bring the cursor to the next file entry" } },
+			{ "n", "k", actions.prev_entry, { desc = "Bring the cursor to the previous file entry" } },
+			{ "n", "<up>", actions.prev_entry, { desc = "Bring the cursor to the previous file entry" } },
+			{ "n", "<cr>", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "o", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "l", actions.select_entry, { desc = "Open the diff for the selected entry" } },
+			{ "n", "<2-LeftMouse>", actions.select_entry, { desc = "Open the diff for the selected entry" } },
 			{ "n", "<c-b>", actions.scroll_view(-0.25), { desc = "Scroll the view up" } },
 			{ "n", "<c-f>", actions.scroll_view(0.25), { desc = "Scroll the view down" } },
 			{ "n", "<tab>", actions.select_next_entry, { desc = "Open the diff for the next file" } },
-			{
-				"n",
-				"<s-tab>",
-				actions.select_prev_entry,
-				{ desc = "Open the diff for the previous file" },
-			},
-			{
-				"n",
-				"[F",
-				actions.select_first_entry,
-				{ desc = "Open the diff for the first file" },
-			},
+			{ "n", "<s-tab>", actions.select_prev_entry, { desc = "Open the diff for the previous file" } },
+			{ "n", "[F", actions.select_first_entry, { desc = "Open the diff for the first file" } },
 			{ "n", "]F", actions.select_last_entry, { desc = "Open the diff for the last file" } },
-			{
-				"n",
-				"gf",
-				actions.goto_file_edit,
-				{ desc = "Open the file in the previous tabpage" },
-			},
+			{ "n", "gf", actions.goto_file_edit, { desc = "Open the file in the previous tabpage" } },
 			{ "n", "<C-w><C-f>", actions.goto_file_split, { desc = "Open the file in a new split" } },
 			{ "n", "<C-w>gf", actions.goto_file_tab, { desc = "Open the file in a new tabpage" } },
 			{ "n", "<leader>e", actions.focus_files, { desc = "Bring focus to the file panel" } },
@@ -2062,23 +1470,38 @@ require("diffview").setup({
 	},
 })
 
+-- -------------------------------------------------------------------------
 -- Julia: LaTeX -> Unicode via <C-Tab>
+-- -------------------------------------------------------------------------
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "julia",
 	callback = function()
-		-- make sure the julia-vim LaTeX engine is actually on
 		vim.cmd("call LaTeXtoUnicode#Enable()")
-
-		-- optional: you already set this globally, but it doesn't hurt
-		-- vim.g.latex_to_unicode_tab = "off"
-
-		-- in *this* Julia buffer, use <C-Tab> to trigger LaTeX completion
 		vim.keymap.set("i", "<C-Tab>", "<C-x><C-u>", { buffer = true })
 	end,
 })
+
 vim.cmd([[
  let g:latex_to_unicode_auto = 1
-" inoremap <C-Tab> <C-x><C-u>
 ]])
 
-return M
+-- -------------------------------------------------------------------------
+-- Julia: REPL keymaps via yarepl.nvim
+-- -------------------------------------------------------------------------
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "julia",
+	callback = function(args)
+		local buf = args.buf
+		local opts = { buffer = buf, silent = true, noremap = false }
+
+		-- start/focus/hide Julia REPL
+		vim.keymap.set("n", "<leader>jr", "<Plug>(REPLStart-julia)", opts)
+		vim.keymap.set("n", "<leader>jf", "<Plug>(REPLFocus-julia)", opts)
+		vim.keymap.set("n", "<leader>jh", "<Plug>(REPLHideOrFocus-julia)", opts)
+
+		-- send current line / visual selection
+		vim.keymap.set("n", "<leader>jl", "<Plug>(REPLSendLine-julia)", opts)
+		vim.keymap.set("x", "<leader>js", "<Plug>(REPLSendVisual-julia)", opts)
+		-- For whole buffer: ggVG followed by <leader>js
+	end,
+})

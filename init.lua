@@ -242,7 +242,7 @@ require("lazy").setup({
 						["al"] = "@loop.outer",
 						["il"] = "@loop.inner",
 						["aa"] = "@parameter.outer",
-						["ia"] = "@parameter.inner",
+						["ib"] = "@parameter.inner",
 						["ab"] = "@block.outer",
 						["ib"] = "@block.inner",
 						["am"] = "@call.outer",
@@ -413,18 +413,48 @@ require("lazy").setup({
 		config = function()
 			local yarepl = require("yarepl")
 
-			-- Floating REPL window for Julia
+			-- Floating REPL window for Julia (defaults can be overridden via vim.g.heefoo_julia_float)
+			local julia_float_defaults = {
+				width_ratio = 0.42,
+				height_ratio = 0.55,
+				col_ratio = 0.58,
+				row_ratio = 0.08,
+				border = "rounded",
+				title = "Julia REPL",
+				title_pos = "center",
+			}
+
+			local function resolve_julia_float_opts()
+				local overrides = vim.g.heefoo_julia_float or {}
+				return vim.tbl_deep_extend("force", {}, julia_float_defaults, overrides)
+			end
+
 			local function float_wincmd(bufnr, name)
+				local cfg = resolve_julia_float_opts()
+				local columns = math.max(1, vim.o.columns)
+				local lines = math.max(1, vim.o.lines)
+				local width = math.max(1, math.floor(columns * cfg.width_ratio))
+				local height = math.max(1, math.floor(lines * cfg.height_ratio))
+				local row = math.floor(lines * cfg.row_ratio)
+				local col = math.floor(columns * cfg.col_ratio)
+
+				if col + width > columns then
+					col = math.max(0, columns - width - 1)
+				end
+				if row + height > lines then
+					row = math.max(0, lines - height - 1)
+				end
+
 				vim.api.nvim_open_win(bufnr, true, {
 					relative = "editor",
-					row = math.floor(vim.o.lines * 0.2),
-					col = math.floor(vim.o.columns * 0.48),
-					width = math.floor(vim.o.columns * 0.5),
-					height = math.floor(vim.o.lines * 0.6),
+					row = row,
+					col = col,
+					width = width,
+					height = height,
 					style = "minimal",
-					border = "rounded",
-					title = name or "Julia REPL",
-					title_pos = "center",
+					border = cfg.border,
+					title = name or cfg.title,
+					title_pos = cfg.title_pos or "center",
 				})
 			end
 
@@ -1135,48 +1165,39 @@ vim.api.nvim_create_user_command("LspInfoNative", function()
 	vim.api.nvim_buf_set_option(bufnr, "modifiable", false)
 end, { desc = "Show basic info about attached LSP clients" })
 
--- -------------------------------------------------------------------------
--- Conjure eval shortcuts (non-Julia filetypes)
--- -------------------------------------------------------------------------
 do
 	local conjure_ft_list = vim.g["conjure#filetypes"] or {}
-	local conjure_patterns = (#conjure_ft_list > 0) and conjure_ft_list or { "*" }
 
-	local function set_conjure_maps(bufnr)
-		local ok, mapped = pcall(vim.api.nvim_buf_get_var, bufnr, "heefoo_conjure_maps")
-		if ok and mapped then
-			return
-		end
-		local function map_local(mode, lhs, rhs, desc, extra)
-			local opts = { buffer = bufnr, silent = true, desc = desc }
-			if extra then
-				for k, v in pairs(extra) do
-					opts[k] = v
-				end
-			end
-			vim.keymap.set(mode, lhs, rhs, opts)
-		end
-		map_local(
-			"n",
-			"<localleader>ee",
-			"<Plug>(ConjureEvalCurrentForm)",
-			"Conjure: eval current form",
-			{ remap = true }
-		)
-		map_local("n", "<localleader>er", "<Plug>(ConjureEvalRootForm)", "Conjure: eval root form", { remap = true })
-		map_local("n", "<localleader>ef", "<Plug>(ConjureEvalFile)", "Conjure: eval file", { remap = true })
-		map_local("n", "<localleader>el", "<Plug>(ConjureLogToggle)", "Conjure: toggle log", { remap = true })
-		map_local({ "x", "s" }, "<localleader>ee", ":ConjureEval<CR>", "Conjure: eval selection")
-		vim.api.nvim_buf_set_var(bufnr, "heefoo_conjure_maps", true)
+	local function disable_defaults_for(bufnr)
+		pcall(vim.api.nvim_buf_set_var, bufnr, "conjure#mapping#enable_defaults", false)
+	end
+
+	local function restore_defaults_for(bufnr)
+		pcall(vim.api.nvim_buf_del_var, bufnr, "conjure#mapping#enable_defaults")
 	end
 
 	vim.api.nvim_create_autocmd("FileType", {
-		pattern = conjure_patterns,
-		desc = "Enable Conjure keymaps (non-Julia)",
+		pattern = "julia",
+		desc = "Disable Conjure defaults in Julia buffers",
+		callback = function(args)
+			disable_defaults_for(args.buf)
+		end,
+	})
+
+	vim.api.nvim_create_autocmd("BufUnload", {
+		desc = "Restore Conjure defaults after Julia buffer unload",
+		callback = function(args)
+			restore_defaults_for(args.buf)
+		end,
+	})
+
+	vim.api.nvim_create_autocmd("FileType", {
+		pattern = conjure_ft_list,
+		desc = "Ensure Conjure defaults are active in non-Julia buffers",
 		callback = function(args)
 			local ft = vim.bo[args.buf].filetype
 			if ft ~= "julia" then
-				set_conjure_maps(args.buf)
+				restore_defaults_for(args.buf)
 			end
 		end,
 	})
@@ -1492,16 +1513,37 @@ vim.api.nvim_create_autocmd("FileType", {
 	pattern = "julia",
 	callback = function(args)
 		local buf = args.buf
-		local opts = { buffer = buf, silent = true, noremap = false }
+		local plug_opts = { buffer = buf, silent = true, noremap = false }
 
 		-- start/focus/hide Julia REPL
-		vim.keymap.set("n", "<leader>jr", "<Plug>(REPLStart-julia)", opts)
-		vim.keymap.set("n", "<leader>jf", "<Plug>(REPLFocus-julia)", opts)
-		vim.keymap.set("n", "<leader>jh", "<Plug>(REPLHideOrFocus-julia)", opts)
+		vim.keymap.set("n", "<leader>jr", "<Plug>(REPLStart-julia)", plug_opts)
+		vim.keymap.set("n", "<leader>jf", "<Plug>(REPLFocus-julia)", plug_opts)
+		vim.keymap.set("n", "<leader>jh", "<Plug>(REPLHideOrFocus-julia)", plug_opts)
 
-		-- send current line / visual selection
-		vim.keymap.set("n", "<leader>jl", "<Plug>(REPLSendLine-julia)", opts)
-		vim.keymap.set("x", "<leader>js", "<Plug>(REPLSendVisual-julia)", opts)
-		-- For whole buffer: ggVG followed by <leader>js
+		local repl = require("heefoo.julia_repl")
+
+		-- send current line / block / selection via helpers (cursor preserved)
+		local line_opts = { buffer = buf, silent = true, noremap = true, desc = "Julia REPL: send line" }
+		local line_lhs = "<leader>l"
+		if vim.fn.mapcheck(line_lhs, "n") ~= "" then
+			line_lhs = "<leader>jl"
+		end
+		vim.keymap.set("n", line_lhs, function()
+			repl.send_current_line()
+		end, line_opts)
+
+		vim.keymap.set("n", "<leader>e", function()
+			repl.send_current_form()
+		end, {
+			buffer = buf,
+			silent = true,
+			noremap = true,
+			desc = "Julia REPL: send block around cursor",
+		})
+
+		vim.keymap.set("x", "<leader>e", function()
+			repl.send_selection()
+		end, { buffer = buf, silent = true, noremap = true, desc = "Julia REPL: send selection" })
+		-- For whole buffer: ggVG then <leader>e
 	end,
 })

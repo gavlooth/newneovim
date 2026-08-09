@@ -1,2 +1,5 @@
 /openai_key
 /.lsp
+/local.lua
+/nvim-pack-lock.json
+*.bak

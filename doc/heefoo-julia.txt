@@ -1,10 +1,10 @@
 *heefoo-julia.txt*  Julia workflow helpers for this config                  *heefoo-julia*
 
 Overview~
-    These helpers wrap `julia-repl-vim` and the custom popup evaluator so you
-    can spin up a Julia REPL, send code to it, and inspect results without
-    leaving Neovim.  Everything lives in `init.lua` around the Julia tooling
-    section.
+    These helpers wrap `julia-vim`, `julia-repl-vim`, and a custom terminal
+    wrapper so you can start a Julia REPL, connect Neovim to it, and send code
+    from the current buffer without leaving the editor.  Everything lives in
+    `init.lua` around the Julia tooling section.
 
 Commands~
                                                 *:JuliaREPLConnectHere*
@@ -30,47 +30,39 @@ Commands~
        `:JuliaREPLConnectHere`, so you normally don't have to press
        `<leader>jc`; keep it handy if you want to retry manually.
 
-                                                *:JuliaEvalPopup*
-    :[range]JuliaEvalPopup
-        Sends the given range (defaults to the entire buffer) to the connected
-        Julia REPL and shows stdout/result inside a floating window that opens
-        in the top-right corner.  Entries are appended to the same floating
-        buffer, letting you move focus there and scroll through earlier
-        evaluations.  The cursor immediately returns to your previous buffer so
-        the popup is informational only.  For these popup requests the client
-        captures stdout/stderr separately, so the `stdout:` block always shows
-        what the evaluated code printed (other eval paths behave normally).  The
-        window lists the code that was sent, evaluation status (✔/✖), and a
-        reminder near the bottom that `q` or <Esc> will close it.
-
-Virtual text feedback~
-    Virtual text is disabled by default; set `vim.g.heefoo_julia_virtual_text =
-    true` *before* this config loads if you want inline summaries.  When
-    enabled, each eval writes a status summary at the end of the originating
-    line.  The symbols match the popup header:
-
-        ⌛ pending result (request in flight)
-        ✔ success (shows the first line of the result)
-        ✖ error (shows the first line of the error message)
-
-    Old summaries on the same line are cleared automatically before new ones
-    are written.
+                                                *:JuliaReplLog*
+   :JuliaReplLog [show|hide|toggle|clear]
+       Opens a scratch buffer that records code sent through the Julia helper.
+       This is a lightweight eval history, closer to Conjure's log workflow,
+       and it is useful when you want to review what you sent without jumping
+       back through the terminal REPL scrollback.
 
 Keymaps (buffer-local)~
-    These attach automatically in Julia buffers (see `set_julia_repl_keymaps`).
+    These attach automatically in Julia buffers.
 
         <leader>jc    Run `:JuliaREPLConnectHere`.
-        <leader>je    Send current line (`JuliaREPLSend`).
-        <leader>je (visual)
-                      Send visual selection (`JuliaREPLSendRegion`).
-        <leader>jee   Send the whole buffer (`%JuliaREPLSend`).
-        <leader>jp    Eval current line → popup + virtual text.
-        <leader>jp (visual)
-                      Eval the selection → popup + virtual text.
-        <leader>jpp   Eval the entire buffer → popup + virtual text.
         <leader>jt    Shortcut for `:JuliaReplTerm` (floating REPL).
         <leader>jtt   Shortcut for `:JuliaReplTerm split`.
         <leader>jth   Hide the floating REPL without stopping it.
+        <leader>jr    Alias for `<leader>jt`.
+        <leader>jf    Focus the floating REPL window.
+        <leader>jh    Alias for `<leader>jth`.
+        <leader>l or
+        <leader>jl    Send the current line (`JuliaREPLSend`).
+        <leader>e     Send the current Julia block/form.
+        <leader>e
+        (visual)      Send the visual selection (`JuliaREPLSendRegion`).
+        <leader>jb    Send the whole buffer (`%JuliaREPLSend`).
+        <localleader>ee
+        (normal)      Eval the current form.
+        <localleader>ee
+        (visual)      Eval the selection.
+        <localleader>er
+                      Eval the root form containing the cursor.
+        <localleader>ef
+                      Eval the whole file.
+        <localleader>el
+                      Toggle the Julia eval log buffer.
 
     Conjure mappings (`<localleader>e*`) still load for all other Lispy
     filetypes but intentionally skip Julia.
@@ -81,8 +73,10 @@ Typical workflow~
        REPLVim server spins up automatically.
     2. Auto-connect fires as soon as `.replvim-port` shows up; tap `<leader>jc`
        only if you need to retry manually.
-    3. Use `<leader>je`, `<leader>jP`, or `:[range]JuliaEvalPopup` to send code
-       and inspect the popup output.
+    3. Use `<localleader>ee`, `<localleader>er`, or `<localleader>ef` if you
+       want Conjure-style eval keys, or keep using `<leader>l`, `<leader>e`,
+       and `<leader>jb`.
+    4. Use `<localleader>el` to review the eval history in a scratch buffer.
 
 Helptags~
     Run `:helptags ~/.config/nvim/doc` once so `:help heefoo-julia` becomes

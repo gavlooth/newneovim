@@ -1,3 +1,5 @@
+-- Minimal, search-first notes workflow. Notes stay plain Markdown so they can
+-- be opened from Neovim, rg, a browser, or any other editor.
 local M = {}
 
 local notes_dir = vim.fn.expand("~/notes")
@@ -72,7 +74,8 @@ function M.log()
 	end
 
 	local end_line = vim.api.nvim_buf_line_count(0)
-	vim.api.nvim_win_set_cursor(0, { end_line, 0 })
+	local final_line = vim.api.nvim_buf_get_lines(0, end_line - 1, end_line, false)[1] or ""
+	vim.api.nvim_win_set_cursor(0, { end_line, #final_line })
 end
 
 function M.ref()

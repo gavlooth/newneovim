@@ -210,6 +210,9 @@ vim.pack.add({
 	gh("olimorris/codecompanion.nvim"),
 	gh("nvim-lua/plenary.nvim"),
 
+	-- Mercury diffusion/FIM ghost-text completion
+	gh("milanglacier/minuet-ai.nvim"),
+
 	-- DAP (debugger)
 	gh("mfussenegger/nvim-dap"),
 	gh("rcarriga/nvim-dap-ui"),
@@ -285,6 +288,54 @@ require("blink.cmp").setup({
 	signature = { enabled = true },
 	sources = { default = { "lsp", "path", "snippets", "buffer" } },
 	fuzzy = { implementation = "prefer_rust_with_warning" },
+})
+
+-- Mercury Edit 2 inline completion. Keep this on Minuet's virtual-text
+-- frontend so suggestions appear as ghost text without entering blink.cmp's
+-- completion menu. The API key remains in the shell environment.
+require("minuet").setup({
+	provider = "openai_fim_compatible",
+	-- Leave enough time for the network request and the first streamed token.
+	request_timeout = 10,
+	throttle = 1500,
+	debounce = 500,
+	n_completions = 1,
+	context_window = 2048,
+	provider_options = {
+		openai_fim_compatible = {
+			name = "Mercury",
+			api_key = "MERCURY_API_KEY",
+			end_point = "https://api.inceptionlabs.ai/v1/fim/completions",
+			model = "mercury-edit-2",
+			stream = true,
+			optional = {
+				max_tokens = 128,
+				top_p = 0.9,
+			},
+		},
+	},
+	virtualtext = {
+		auto_trigger_ft = {
+			"lua",
+			"python",
+			"javascript",
+			"javascriptreact",
+			"typescript",
+			"typescriptreact",
+			"rust",
+			"go",
+			"c",
+			"cpp",
+			"c3",
+		},
+		keymap = {
+			accept = "<C-y>",
+			accept_line = "<C-l>",
+			next = "<C-n>",
+			prev = "<C-p>",
+			dismiss = "<C-e>",
+		},
+	},
 })
 
 -- After leaving a terminal, force blink.cmp to reapply keymaps on the next InsertEnter
@@ -519,33 +570,34 @@ require("gitsigns").setup({
 			opts.buffer = bufnr
 			vim.keymap.set(mode, l, r, opts)
 		end
-		map("n", "<leader>hs", gs.stage_hunk)
-		map("n", "<leader>hr", gs.reset_hunk)
+		map("n", "<leader>hs", gs.stage_hunk, { desc = "Git: stage hunk" })
+		map("n", "<leader>hr", gs.reset_hunk, { desc = "Git: reset hunk" })
 		map("v", "<leader>hs", function()
 			gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
-		end)
+		end, { desc = "Git: stage selected hunk" })
 		map("v", "<leader>hr", function()
 			gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
-		end)
-		map("n", "<leader>hS", gs.stage_buffer)
-		map("n", "<leader>hu", gs.undo_stage_hunk)
-		map("n", "<leader>hR", gs.reset_buffer)
-		map("n", "<leader>hp", gs.preview_hunk)
+		end, { desc = "Git: reset selected hunk" })
+		map("n", "<leader>hS", gs.stage_buffer, { desc = "Git: stage buffer" })
+		map("n", "<leader>hu", gs.undo_stage_hunk, { desc = "Git: undo stage hunk" })
+		map("n", "<leader>hR", gs.reset_buffer, { desc = "Git: reset buffer" })
+		map("n", "<leader>hp", gs.preview_hunk, { desc = "Git: preview hunk" })
 		map("n", "<leader>hb", function()
 			gs.blame_line({ full = true })
-		end)
-		map("n", "<leader>tb", gs.toggle_current_line_blame)
-		map("n", "<leader>hd", gs.diffthis)
+		end, { desc = "Git: blame line" })
+		map("n", "<leader>tb", gs.toggle_current_line_blame, { desc = "Git: toggle line blame" })
+		map("n", "<leader>ht", gs.toggle_signs, { desc = "Git: toggle signs" })
+		map("n", "<leader>hd", gs.diffthis, { desc = "Git: diff file" })
 		map("n", "<leader>hD", function()
 			gs.diffthis("~")
-		end)
+		end, { desc = "Git: diff against parent" })
 		map("n", "]c", function()
 			gs.nav_hunk("next")
-		end)
+		end, { desc = "Git: next hunk" })
 		map("n", "[c", function()
 			gs.nav_hunk("prev")
-		end)
-		map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>")
+		end, { desc = "Git: previous hunk" })
+		map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>", { desc = "Git: select hunk" })
 	end,
 })
 
@@ -1000,6 +1052,11 @@ require("codecompanion").setup({
 						-- the first method offered: API-key authentication.
 						auth_method = "chat-gpt",
 						timeout = 30000,
+						session_config_options = {
+							-- Match ~/.codex/config.toml: never prompt and do not
+							-- restrict commands to Neovim's current working directory.
+							mode = "agent-full-access",
+						},
 					},
 				})
 
@@ -1018,6 +1075,18 @@ require("codecompanion").setup({
 			adapter = "codex",
 			opts = {
 				completion_provider = "blink",
+			},
+			-- CodeCompanion's default <C-c> callback permanently deletes the
+			-- chat. Treat closing the UI as hiding it instead, so the same
+			-- conversation comes back through ,cc or <leader>aa.
+			keymaps = {
+				close = {
+					modes = { n = "<C-c>", i = "<C-c>" },
+					callback = function(chat)
+						chat.ui:hide()
+					end,
+					description = "Hide the chat (preserve conversation)",
+				},
 			},
 		},
 	},
@@ -1154,14 +1223,15 @@ local function codex_chat(prompt)
 end
 
 map("n", ",cc", function()
-	require("codecompanion").chat({ params = { adapter = "codex" } })
+	require("codecompanion").toggle_chat({ params = { adapter = "codex" } })
 end, { desc = "Open Codex chat" })
 map("n", ",l", "i<C-K>l*", { noremap = true, silent = true })
 map("n", ",L", "i<C-K>L*", { noremap = true, silent = true })
 
--- Codex ACP: use intentional, context-aware prompts instead of inline ghost text.
+-- Plugin: CodeCompanion / Codex ACP.
+-- These bindings open deliberate, context-aware actions and chat prompts.
 map("n", "<leader>aa", function()
-	require("codecompanion").chat({ params = { adapter = "codex" } })
+	require("codecompanion").toggle_chat({ params = { adapter = "codex" } })
 end, { desc = "Open Codex chat" })
 map({ "n", "x" }, "<leader>ac", function()
 	vim.cmd("CodeCompanionActions")
@@ -1180,7 +1250,7 @@ map("n", "<leader>co", "<cmd>copen<CR>", { desc = "Open compiler errors" })
 map("n", "]q", "<cmd>cnext<CR>", { desc = "Next compiler error" })
 map("n", "[q", "<cmd>cprevious<CR>", { desc = "Previous compiler error" })
 
--- Snacks picker (replaces Telescope)
+-- Plugin: Snacks picker (the configured picker backend for this setup).
 map("n", "<leader>ff", function()
 	Snacks.picker.files()
 end, { desc = "Find files" })
@@ -1203,7 +1273,7 @@ map("n", "<leader><space>", function()
 	Snacks.picker.smart()
 end, { desc = "Smart find" })
 
--- Zeal docs: search all installed docsets, or the docsets associated with
+-- Plugin: Zeal docs. Search all installed docsets, or the docsets associated with
 -- the current buffer's filetype.
 map("n", "<leader>dd", function()
 	require("zeal").search()
@@ -1212,7 +1282,7 @@ map("n", "<leader>dk", function()
 	require("zeal").search_ft(vim.fn.expand("<cword>"))
 end, { desc = "Search Zeal docs for word" })
 
--- Memex notes
+-- Memex notes (local workflow; <leader> is defined at the top of this file).
 map("n", "<leader>nn", function()
 	require("memex").log()
 end, { desc = "Memex log" })
@@ -1225,21 +1295,21 @@ end, { desc = "Memex grep notes" })
 map("n", "<leader>nb", function()
 	require("memex").backlinks()
 end, { desc = "Memex backlinks" })
-map("i", "<C-l>", function()
+map("i", "<A-l>", function()
 	require("memex").link()
 end, { desc = "Memex insert link" })
 
--- Live Share
+-- Plugin: Live Share.
 map("n", "<leader>lh", "<Cmd>LiveShareHostStart<CR>", { desc = "Live Share: host" })
 map("n", "<leader>lj", ":LiveShareJoin ", { desc = "Live Share: join URL" })
 map("n", "<leader>ls", "<Cmd>LiveShareStop<CR>", { desc = "Live Share: stop" })
 map("n", "<leader>lp", "<Cmd>LiveSharePeers<CR>", { desc = "Live Share: peers" })
 
--- Teamtype
+-- Plugin: Teamtype collaborative editing.
 map("n", "<leader>ej", "<Cmd>TeamtypeJumpToCursor<CR>", { desc = "Teamtype: jump to cursor" })
 map("n", "<leader>ef", "<Cmd>TeamtypeFollow<CR>", { desc = "Teamtype: follow peer" })
 
--- Parinfer toggle
+-- Plugin: Parinfer toggle.
 map("n", ",P", function()
 	if vim.fn.exists(":ParinferOn") == 2 then
 		if vim.b._parinfer_on then
@@ -1254,7 +1324,8 @@ map("n", ",P", function()
 	end
 end, { desc = "Parinfer Toggle" })
 
--- Multiple Cursors (fixed: no conflict with <C-L>)
+-- Plugin: Multiple Cursors. These mappings are intentionally distinct from
+-- the memex Insert-mode <A-l> link picker and Normal-mode <C-L> redraw map.
 map({ "n", "x" }, "<C-j>", "<Cmd>MultipleCursorsAddDown<CR>")
 map({ "n", "x" }, "<C-k>", "<Cmd>MultipleCursorsAddUp<CR>")
 map({ "n", "i", "x" }, "<C-Up>", "<Cmd>MultipleCursorsAddUp<CR>")
@@ -1262,14 +1333,14 @@ map({ "n", "i", "x" }, "<C-Down>", "<Cmd>MultipleCursorsAddDown<CR>")
 map({ "n", "x" }, "<Leader>m", "<Cmd>MultipleCursorsAddMatches<CR>", { desc = "MC add matches" })
 map({ "n", "x" }, "<Leader>M", "<Cmd>MultipleCursorsAddMatchesV<CR>", { desc = "MC add matches (visual)" })
 
--- Diffview
+-- Plugin: Diffview.
 map("n", "<leader>dv", "<cmd>DiffviewOpen<CR>", { desc = "Diffview Open" })
 map("n", "<leader>dx", "<cmd>DiffviewClose<CR>", { desc = "Diffview Close" })
 
--- Dadbod UI
+-- Plugin: Dadbod UI.
 map("n", "<leader>db", "<Cmd>DBUIToggle<CR>", { desc = "DB UI Toggle" })
 
--- Lazygit (via snacks)
+-- Plugin: Lazygit (provided through Snacks).
 map("n", "<leader>gg", function()
 	Snacks.lazygit()
 end, { desc = "LazyGit" })
@@ -1543,6 +1614,8 @@ local function apply_heefoo_palette()
 	HL("DiffText", { fg = "#FFF1F1", bg = "#7A2A32", bold = true })
 	HL("GitSignsCurrentLineBlame", { fg = "#C9B8A8", bg = "#302821", italic = true })
 	HL("Comment", { fg = "#905724", italic = true })
+	-- Keep Minuet's inline preview visibly secondary to real code.
+	HL("MinuetVirtualText", { fg = "#6E5B4D", italic = true })
 	HL("Identifier", { fg = "#EAD7B5" })
 	HL("Function", { fg = "#F0D2A0", bold = true })
 	HL("Statement", { fg = "#D9A066" })

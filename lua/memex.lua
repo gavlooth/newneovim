@@ -2,7 +2,9 @@
 -- be opened from Neovim, rg, a browser, or any other editor.
 local M = {}
 
-local notes_dir = vim.fn.expand("~/notes")
+-- Keep the memex on the mounted Google Drive so the notes travel with it.
+-- MEMEX_NOTES_DIR can override this for another machine or a test checkout.
+local notes_dir = vim.fn.expand(vim.env.MEMEX_NOTES_DIR or "/mnt/gdrive.gavlooth/notes/memex")
 local log_dir = notes_dir .. "/log"
 local ref_dir = notes_dir .. "/ref"
 

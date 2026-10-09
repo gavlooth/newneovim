@@ -1,0 +1,122 @@
+*jabra.txt*  Jabra Evolve2 Buds controls                            *jabra*
+                                                               *jabra-buds*
+
+Jabra Evolve2 Buds: quick reference
+
+CONTENTS                                                  *jabra-contents*
+
+    Versions and buttons .......... |jabra-controls|
+    Teams / MS version ............ |jabra-ms|
+    UC version .................... |jabra-uc|
+    Power and pairing ............. |jabra-power|
+    Custom controls ............... |jabra-customize|
+    Official documentation ........ |jabra-manual|
+
+===========================================================================
+VERSIONS AND BUTTONS                                      *jabra-controls*
+
+The computer detected Jabra Evolve2 Buds and a Jabra Link 390 USB adapter.
+The earbud's outside surface has a physical button: press it to click.
+The tables below describe factory controls with BOTH earbuds worn.
+
+MS = Microsoft Teams edition. UC = Unified Communications edition.
+The detected USB product name did not establish which edition you have.
+Check the packaging/product variant, or try a single LEFT press during
+music: by default, MS pauses music; UC switches the noise mode.
+Custom assignments can change this behaviour; see |jabra-customize|.
+
+ANC reduces background noise. HearThrough lets surrounding sound through.
+Music/noise-mode actions below apply outside a call. Call actions depend
+on whether a call is incoming or already active.
+
+===========================================================================
+TEAMS / MS VERSION                                             *jabra-ms*
+
+    Action                         Button
+    ------                         ------
+    Play / pause                   LEFT once
+    Next track                     LEFT twice
+    Restart track                  LEFT three times
+    Previous track                 Repeat the triple press
+    ANC / HearThrough              RIGHT twice
+    Volume                         Use computer/phone volume controls
+    Answer incoming call           RIGHT once
+    End / reject call              RIGHT twice
+    Mute / unmute during call      RIGHT once
+    Phone voice assistant          Hold LEFT for 1 second
+
+When signed into a supported Teams application:
+    RIGHT once: bring Teams forward, join a meeting, or view notifications
+    as appropriate to the Teams state.
+    Hold RIGHT for 1 second: raise your hand in a Teams meeting.
+
+Source: official MS controls FAQ; see |jabra-manual|.
+
+===========================================================================
+UC VERSION                                                     *jabra-uc*
+
+    Action                         Button
+    ------                         ------
+    Play / pause                   RIGHT once
+    Next track                     RIGHT twice
+    Restart track                  RIGHT three times
+    Previous track                 Repeat the triple press
+    ANC / HearThrough              LEFT once
+    Volume up                      Hold RIGHT
+    Volume down                    Hold LEFT
+    Answer incoming call           Either button once
+    End / reject call              Either button twice
+    Mute / unmute during call      Either button once
+
+Source: official UC controls FAQ; see |jabra-manual|.
+
+===========================================================================
+POWER AND PAIRING                                           *jabra-power*
+                                                          *jabra-pairing*
+
+    Power on       Remove earbuds from the charging case.
+    Power off      Put earbuds into the charging case.
+    Manual off     Press LEFT and RIGHT simultaneously.
+    Manual on      Hold each earbud's button for 3 seconds individually.
+    Phone pairing  With earbuds on, hold BOTH buttons for 3 seconds until
+                   LEDs flash blue; select Jabra Evolve2 Buds on the phone.
+
+The phone-pairing action does not itself pair the USB adapter.
+For Link 390 re-pairing, use Jabra Direct's Pairing > Search > Connect flow.
+
+Using one earbud changes the control layout. Consult manual sections
+7.12 (MS) and 7.13 (UC), rather than applying the two-earbud tables above.
+
+===========================================================================
+CUSTOM CONTROLS                                         *jabra-customize*
+
+Jabra Sound+ > MyControls lets you reassign supported button actions.
+MS: left-earbud actions can be reassigned; Teams controls are fixed.
+UC: supported button functions can be reassigned.
+Call/media control also depends on support in the connected application.
+
+===========================================================================
+OFFICIAL DOCUMENTATION                                      *jabra-manual*
+
+English user manual, revision D:
+https://www.jabra.com/_/media/Jabra_VXi_Product-Documentation/Jabra-Evolve2-Buds/User-Manuals/RevC/Jabra-Evolve2-Buds-User-Manual_EN_English_RevD_TCO.pdf
+
+    Pages 20-21: pairing and power
+    Pages 22-25: MS controls
+    Pages 26-28: UC controls
+    Pages 32-36: single-earbud controls
+    Page 40: MyControls
+
+MS controls FAQ:
+https://www.jabra.com/en-sg/supportpages/jabra-evolve2-buds/20797-999-999/faq/d16969fe-c7d7-4c7b-a292-7071acc9ab8d
+
+UC controls FAQ:
+https://www.jabra.com/en-ie/supportpages/jabra-evolve2-buds/20797-989-999/faq/46647f2c-fae0-4f83-a9ef-e7d454591ea9
+
+Link 390 pairing FAQ:
+https://www.jabra.com/en-emea/supportpages/jabra-link-390/14208-41/faq/daf8d5a5-0837-4aaf-9b0a-9241a6c963ae
+
+Use gx on a URL to open it with Neovim's URL handler.
+
+===========================================================================
+vim:tw=78:ts=8:noet:ft=help:norl:

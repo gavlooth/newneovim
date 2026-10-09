@@ -192,9 +192,6 @@ vim.pack.add({
 	gh("JuliaEditorSupport/julia-vim"),
 	gh("andreypopp/julia-repl-vim"),
 
-	-- Multiple cursors
-	{ src = gh("brenton-leighton/multiple-cursors.nvim"), version = vim.version.range(">=0.15") },
-
 	-- Undo tree
 	gh("simnalamburt/vim-mundo"),
 
@@ -423,6 +420,20 @@ require("noice").setup({
 -- Render Markdown
 require("render-markdown").setup({
 	file_types = { "markdown", "quarto" },
+	latex = {
+		enabled = true,
+		converter = "latex2text",
+		highlight = "RenderMarkdownMath",
+		top_pad = 0,
+		bottom_pad = 0,
+	},
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = { "markdown", "quarto" },
+	callback = function()
+		vim.opt_local.conceallevel = 2
+	end,
 })
 
 -- Treesitter (0.12+: highlight/indent are built-in; plugin just installs parsers)
@@ -503,7 +514,7 @@ local move_next = {
 local move_next_end = {
 	["]F"] = "@function.outer",
 	["]L"] = "@loop.outer",
-	["]C"] = "@conditional.outer",
+	["]E"] = "@conditional.outer",
 	["]B"] = "@block.outer",
 }
 for lhs, query in pairs(move_next) do
@@ -618,23 +629,18 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 -- source (bad indentation / structural rewrites). Never fall back to it.
 require("conform").setup({
 	formatters_by_ft = {
-		julia = { "julia_fmt_fast" },
+		julia = { "jlfmt" },
 		lua = { "stylua" },
 		-- Explicit empty list: no external formatter, and no LSP fallback below.
 		c3 = {},
 	},
 	formatters = {
-		julia_fmt_fast = {
-			command = "julia",
-			args = {
-				"--startup-file=no",
-				"--history-file=no",
-				"--project=@v1.12",
-				"-O0",
-				"--compile=min",
-				"-e",
-				[[import JuliaFormatter as JF; print(JF.format_text(read(stdin, String)))]],
-			},
+		-- JuliaFormatter Pkg app: julia -e 'import Pkg; Pkg.Apps.add("JuliaFormatter")'
+		-- --config-dir makes stdin formatting honour the project's .JuliaFormatter.toml.
+		jlfmt = {
+			command = vim.fn.expand("~/.julia/bin/jlfmt"),
+			-- conform only substitutes $DIRNAME/$FILENAME as whole args, not inside "--opt=$X".
+			args = { "--config-dir", "$DIRNAME", "--stdin-filename", "$FILENAME" },
 			stdin = true,
 		},
 		-- Optional manual formatter: :lua require("conform").format()
@@ -1044,35 +1050,24 @@ require("codecompanion").setup({
 	adapters = {
 		acp = {
 			opts = { show_presets = false },
-			codex = function()
-				local adapter = require("codecompanion.adapters").extend("codex", {
+			omp = function()
+				return require("codecompanion.adapters.acp").extend("cagent", {
+					name = "omp",
+					formatted_name = "OMP",
+					commands = {
+						default = { "omp", "acp" },
+					},
 					defaults = {
-						-- codex-acp advertises this ACP method ID as "chat-gpt".
-						-- "chatgpt" does not match, so CodeCompanion falls back to
-						-- the first method offered: API-key authentication.
-						auth_method = "chat-gpt",
+						auth_method = "agent",
 						timeout = 30000,
-						session_config_options = {
-							-- Match ~/.codex/config.toml: never prompt and do not
-							-- restrict commands to Neovim's current working directory.
-							mode = "agent-full-access",
-						},
 					},
 				})
-
-				-- The stock Codex preset maps OPENAI_API_KEY to a same-named
-				-- environment variable. When no real key is exported, that becomes
-				-- the literal value "OPENAI_API_KEY" in codex-acp and causes a 401.
-				-- ChatGPT authentication is handled by Codex itself, so do not pass
-				-- an API-key environment mapping to the bridge.
-				adapter.env = {}
-				return adapter
 			end,
 		},
 	},
 	interactions = {
 		chat = {
-			adapter = "codex",
+			adapter = "omp",
 			opts = {
 				completion_provider = "blink",
 			},
@@ -1160,7 +1155,19 @@ end, {
 local dap = require("dap")
 local dapui = require("dapui")
 dapui.setup()
-require("nvim-dap-julia").setup()
+-- The plugin's bundled Manifest is resolved for Julia 1.10 and fails on newer
+-- Julia, so run its server script in a shared env instead:
+--   julia -e 'using Pkg; Pkg.activate("nvim-dap-julia"; shared=true); Pkg.add(["DebugAdapter","JSON","CodeTracking"])'
+local dap_julia = require("nvim-dap-julia")
+dap_julia.setup({
+	adapters = {
+		julia = {
+			executable = {
+				args = { "--project=@nvim-dap-julia", dap_julia.get_debugger_script(), "${port}" },
+			},
+		},
+	},
+})
 
 vim.keymap.set("n", "<space>b", dap.toggle_breakpoint)
 vim.keymap.set("n", "<space>B", dap.run_to_cursor)
@@ -1183,9 +1190,6 @@ dap.listeners.before.event_exited.dapui_config = function()
 	dapui.close()
 end
 
--- Multiple cursors
-require("multiple-cursors").setup({})
-
 -- Parinfer (auto-loaded, no config needed)
 
 -- Diffview (use defaults, only override what matters)
@@ -1203,7 +1207,8 @@ require("diffview").setup({
 local map = vim.keymap.set
 
 -- General
-map("n", "<C-L>", ":nohlsearch<CR><C-L>", { silent = true })
+-- Keep native <C-L> available for multicursor cleanup.
+map("n", "<leader>ur", "<Cmd>nohlsearch<CR><C-L>", { silent = true, desc = "Clear search highlight and redraw" })
 map("n", "<C-s>", ":w<CR>", { desc = "Save File" })
 map("n", ",n", ":bnext<CR>", { noremap = true, silent = true })
 map("n", ",p", ":bprevious<CR>", { noremap = true, silent = true })
@@ -1324,15 +1329,6 @@ map("n", ",P", function()
 	end
 end, { desc = "Parinfer Toggle" })
 
--- Plugin: Multiple Cursors. These mappings are intentionally distinct from
--- the memex Insert-mode <A-l> link picker and Normal-mode <C-L> redraw map.
-map({ "n", "x" }, "<C-j>", "<Cmd>MultipleCursorsAddDown<CR>")
-map({ "n", "x" }, "<C-k>", "<Cmd>MultipleCursorsAddUp<CR>")
-map({ "n", "i", "x" }, "<C-Up>", "<Cmd>MultipleCursorsAddUp<CR>")
-map({ "n", "i", "x" }, "<C-Down>", "<Cmd>MultipleCursorsAddDown<CR>")
-map({ "n", "x" }, "<Leader>m", "<Cmd>MultipleCursorsAddMatches<CR>", { desc = "MC add matches" })
-map({ "n", "x" }, "<Leader>M", "<Cmd>MultipleCursorsAddMatchesV<CR>", { desc = "MC add matches (visual)" })
-
 -- Plugin: Diffview.
 map("n", "<leader>dv", "<cmd>DiffviewOpen<CR>", { desc = "Diffview Open" })
 map("n", "<leader>dx", "<cmd>DiffviewClose<CR>", { desc = "Diffview Close" })
@@ -1365,27 +1361,13 @@ vim.diagnostic.config({
 -- LSP via vim.lsp.config + vim.lsp.enable (Neovim 0.12+)
 -- =========================================================================
 
--- Julia (LanguageServer.jl)
-vim.lsp.config["julials"] = {
-	cmd = {
-		"julia",
-		"--startup-file=no",
-		"--history-file=no",
-		"--project=@v1.12",
-		"-e",
-		[[
-using LanguageServer, Pkg
-depot_path = get(ENV, "JULIA_DEPOT_PATH", "")
-env_path = let p = Base.current_project(pwd()); p === nothing ? pwd() : dirname(p) end
-@info "Starting LanguageServer" env_path depot_path VERSION=VERSION
-server = LanguageServer.LanguageServerInstance(stdin, stdout, env_path, depot_path)
-server.runlinter = true
-run(server)
-]],
-	},
+-- Julia (JETLS.jl, installed as a Pkg app into ~/.julia/bin). Re-run the
+-- install after each Julia upgrade, the app is pinned to the installing Julia:
+--   julia -e 'using Pkg; Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="release")'
+vim.lsp.config["jetls"] = {
+	cmd = { vim.fn.expand("~/.julia/bin/jetls"), "serve" },
 	filetypes = { "julia" },
 	root_markers = { "Project.toml", ".git" },
-	settings = { julia = { format = { indent = 4 } } },
 }
 
 -- Pyright
@@ -1453,7 +1435,7 @@ vim.lsp.config["c3_lsp"] = {
 
 -- Enable all configured LSP servers
 vim.lsp.enable({
-	"julials",
+	"jetls",
 	"pyright",
 	"rust_analyzer",
 	"clangd",

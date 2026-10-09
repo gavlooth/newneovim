@@ -36,3 +36,41 @@ Unresolved issues and next actions:
 - Any DB entries not exported in the shell environment will now be absent from `vim.g.dbs` by design and should be restored through environment configuration, not local plaintext defaults.
 
 Signature: Codex (GPT-5)
+
+## 2026-10-09
+
+Objectives attempted:
+- Repair the Julia toolchain integration after upgrading Julia to 1.13.1 (juliaup `release`).
+
+Workspace/target: `~/.config/nvim/init.lua`, `~/.zshrc`, `~/.bashrc`, `~/.julia` (depot).
+
+Code/config changes made:
+- LSP: replaced the `julials` (LanguageServer.jl via `--project=@v1.12`) config with `jetls` (`~/.julia/bin/jetls serve`); `vim.lsp.enable` now lists `jetls`.
+- Formatter: replaced `julia_fmt_fast` (JuliaFormatter via `--project=@v1.12`) with the `jlfmt` Pkg app, reading stdin with `--config-dir $DIRNAME --stdin-filename $FILENAME` so project `.JuliaFormatter.toml` applies.
+- DAP: `nvim-dap-julia` adapter now runs its `scripts/server.jl` under shared env `@nvim-dap-julia` (the plugin's bundled Manifest is resolved for Julia 1.10 and fails to precompile JuliaInterpreter on 1.13).
+- Shell: `~/.julia/bin` prepended to PATH in `.zshrc` and `.bashrc`.
+- Julia depot: installed apps `jetls` (rev `release`, version 2026-10-08) and `jlfmt` (JuliaFormatter 2.14.0); added REPLVim to `@v1.13`; created `@nvim-dap-julia` with DebugAdapter 3.2.1, JSON, CodeTracking.
+
+Implementation coverage: 100% of the LSP/formatter/DAP/REPL repair; basis: each path smoke-tested below.
+
+Commands and key results:
+- `julia --project=@v1.12 -e 'Base.find_package(...)'`: LanguageServer and JuliaFormatter both `nothing` (old config could not have worked).
+- Headless nvim on a scratch project: jetls attached, diagnostic `Smoke.undefined_thing is not defined` [JETLS/live], hover returned markdown for `Smoke.f`.
+- Headless `:write`: format-on-save turned `f(x,y)=x+y` into `f(x, y) = x+y`.
+- DAP: server.jl under `@nvim-dap-julia` accepted a TCP connection after 1 s and answered `initialize` with `success:true`.
+- `julia --project=<scratch> -e 'using REPLVim'`: OK via `@v1.13` stacking.
+
+Negative memory:
+- conform does not substitute `$DIRNAME`/`$FILENAME` inside `--opt=$X`; jlfmt received the literal `$DIRNAME` and conform silently kept the buffer. Use separate args.
+- Running `Pkg.instantiate` inside the nvim-dap-julia checkout fails on 1.13 (stale 1.10 Manifest); don't modify the vim.pack checkout.
+
+Recommendation/checkpoint:
+- JETLS is upstream-labelled experimental and executes project code during analysis; do not open untrusted projects. On un-instantiated projects it prompts (Instantiate/Skip) via a message request.
+- Fallback if JETLS misbehaves: LanguageServer.jl in a dedicated shared env (e.g. `@nvim-lsp`), not the global env.
+
+Next actions / restart requirements:
+- After every Julia minor upgrade: re-run the JETLS and JuliaFormatter `Pkg.Apps.add` commands, re-add REPLVim to the new `@v1.x`, and re-run `Pkg.update` in `@nvim-dap-julia`.
+- `@v1.12` still holds GeoInterface, H3, HTTP, JSON3, Lava, Shapefile etc.; not migrated to `@v1.13`.
+- Open shells must be restarted (or `rehash`) to pick up `~/.julia/bin`.
+
+Signature: omp (claude-opus-5-5)

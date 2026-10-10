@@ -47,13 +47,12 @@ Commands~
 
                                                 *:JuliaReplAutoShow*
    :JuliaReplAutoShow [on|off]
-       When on (default), each send reshows that project's hidden REPL float
-       without taking focus or entering Insert mode in the source buffer.
-       When off, sends never open a REPL window, including the first send
-       that starts its job.  The hidden terminal buffer keeps all input and
-       output; `<leader>jt` / `:JuliaReplTerm` shows it on demand.  With no
-       argument, toggles and reports the new state (also `<leader>ja`).
-       Set `vim.g.heefoo_julia_repl_autoshow = false` for this default.
+       When off (default), sends never open a REPL window, including the first
+       send that starts its job.  The hidden terminal buffer keeps all input
+       and output; `<leader>jt` / `:JuliaReplTerm` shows it on demand.
+       When on, each send reshows that project's hidden REPL float without
+       taking focus or entering Insert mode in the source buffer.
+       With no argument, toggles and reports the new state (`<leader>ja`).
 
                                                 *:JuliaReplHud*
    :JuliaReplHud [on|off]
@@ -81,15 +80,18 @@ Results~
 
     The top-right, non-focusable HUD shows `=> result` or `!! error` (error
     highlight), sized to at most 80 columns / 12 lines and then truncated.
-    CursorMoved, InsertEnter, or BufLeave in its source window hides it;
-    moving away during a slow evaluation prevents a late HUD from appearing.
-    The HUD never changes your source window or mode.
+    When enabled, results appear in the current window even if you moved or
+    switched buffers/windows while waiting for evaluation or REPL startup.
+    After it appears, the next cursor movement, InsertEnter, or BufLeave in
+    that window hides it.  CursorMoved without a changed cursor position does
+    not hide a newly opened HUD.  The HUD never changes your window or mode.
 
     Inline `=> result` (or `!! error`) shows the first result line, truncated
     to 80 columns, at the end of the last sent line.  Set
     `vim.g.heefoo_julia_inline = false` to disable new inline results.
     Sending an overlapping region or changing any of its lines clears the
-    annotation; editing while a result is pending prevents a stale annotation.
+    annotation; editing while a result is pending prevents both a stale inline
+    annotation and a stale HUD.
 
     `nothing` produces no HUD or inline annotation, but is recorded in the
     log.  A trailing `;` still suppresses the terminal's display; `ans` is

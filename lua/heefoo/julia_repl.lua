@@ -149,6 +149,7 @@ local function hide_hud()
 	end
 	hud.win = nil
 	hud.source_win = nil
+	hud.cursor = nil
 end
 
 -- Truncate by display cells, without cutting a UTF-8 character.
@@ -168,11 +169,9 @@ local function truncate(text, width)
 	return vim.fn.strcharpart(text, 0, low) .. "…"
 end
 
-local function show_hud(item, result)
+local function show_hud(result)
 	hide_hud()
-	if vim.g.heefoo_julia_hud == false or not item.hud_allowed
-		or vim.api.nvim_get_current_win() ~= item.source_win
-		or vim.api.nvim_get_current_buf() ~= item.bufnr then
+	if vim.g.heefoo_julia_hud == false then
 		return
 	end
 	local max_width = math.min(80, vim.o.columns - 4)
@@ -201,7 +200,9 @@ local function show_hud(item, result)
 		width = width, height = #lines, style = "minimal", border = "rounded",
 		focusable = false, zindex = 60,
 	})
-	hud.source_win = item.source_win
+	-- Results follow the current window, even after movement during evaluation.
+	hud.source_win = vim.api.nvim_get_current_win()
+	hud.cursor = vim.api.nvim_win_get_cursor(hud.source_win)
 	vim.wo[hud.win].wrap = false
 	vim.wo[hud.win].winhighlight = result.is_error and "Normal:ErrorMsg,FloatBorder:ErrorMsg"
 		or "Normal:NormalFloat,FloatBorder:FloatBorder"
@@ -209,7 +210,6 @@ end
 
 local function invalidate_region(item)
 	item.valid = false
-	item.hud_allowed = false
 	if item.result_mark and vim.api.nvim_buf_is_valid(item.bufnr) then
 		vim.api.nvim_buf_del_extmark(item.bufnr, result_ns, item.result_mark)
 	end
@@ -251,8 +251,7 @@ local function track_region(bufnr, srow, erow)
 		end
 	end
 	local item = {
-		bufnr = bufnr, srow = srow, erow = erow, valid = true, hud_allowed = true,
-		source_win = vim.api.nvim_get_current_win(),
+		bufnr = bufnr, srow = srow, erow = erow, valid = true,
 	}
 	table.insert(kept, item)
 	regions[bufnr] = kept
@@ -276,7 +275,7 @@ local function display_result(item, result)
 			virt_text_pos = "eol",
 		})
 	end
-	show_hud(item, result)
+	show_hud(result)
 end
 
 local function ensure_defaults()
@@ -347,14 +346,17 @@ local function register_commands()
 		group = vim.api.nvim_create_augroup("HeefooJuliaResults", { clear = true }),
 		callback = function(args)
 			local win = vim.api.nvim_get_current_win()
-			if hud.source_win == win then
-				hide_hud()
+			if hud.source_win ~= win then
+				return
 			end
-			for _, item in ipairs(regions[args.buf] or {}) do
-				if item.source_win == win then
-					item.hud_allowed = false
+			if args.event == "CursorMoved" then
+				local cursor = vim.api.nvim_win_get_cursor(win)
+				-- Ignore delayed events for the position where the HUD opened.
+				if cursor[1] == hud.cursor[1] and cursor[2] == hud.cursor[2] then
+					return
 				end
 			end
+			hide_hud()
 		end,
 	})
 

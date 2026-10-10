@@ -239,3 +239,50 @@ Unresolved / next:
 - The LaTeXtoUnicode InsertEnter errors are outside this change's scope. Restart existing nvim instances to load the new Lua module/provider/keymap; run the documented helptags command to index the new help tag.
 
 Signature: omp (JuliaReplHud / GPT-6.1)
+
+## 2026-10-10 (Julia HUD visibility after pending cursor movement)
+
+Objective: reproduce the missing HUD with terminal auto-show off, fix only its lifecycle, and verify actual UI result visibility and dismissal.
+
+Workspace/target: `~/.config/nvim/lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, `docs/SESSION_REPORT.md`. Created child change `kruntoyp` with `jj new` before editing; parent `nyqzxpzs` remains the default-auto-show-off change. Sending, module scoping, result capture, logging, and inline edit-invalidation logic are unchanged.
+
+Reproduction and root cause:
+- Used the default config, with no auto-show override: RPC reported `heefoo_julia_repl_autoshow=false`, `heefoo_julia_hud=true`, source window 1000, Normal mode. Both before/after runs used real `nvim -n --listen ...` in detached tmux session `julia-hud-lifecycle-8718e9e4`, with actual Space-leader keys and `tmux has-session` before every key send.
+- Fixtures `steady` and `startup_move` under `/tmp/julia-hud-lifecycle-8718e9e4` were named/uuid/version packages with source modules and were instantiated before opening nvim. Each cold-start case had no hosted REPL for its project.
+- The results were captured correctly, including inline annotations. The HUD autocmd incorrectly marked every pending region in the source window `hud_allowed=false` on CursorMoved/InsertEnter/BufLeave. `show_hud` then rejected the completed result.
+- For `ef`, Tree-sitter selection moved the cursor from `[2,0]` to `[4,2]`; the subsequent CursorMoved marked the newly captured function region disallowed. Pressing `j` during evaluation/startup did the same. Cases a/d succeeded without cursor movement; no spontaneous CursorMoved from startup notifications or HUD opening was observed in those cases.
+
+Before/after RPC evidence (H = result HUD window, N = notification window; HUD buffer 7 was reused):
+
+| Case | Before floating windows | Before HUD buffer / visibility | After floating windows | After visible HUD buffer content |
+| --- | --- | --- | --- | --- |
+| a: warm `el`, `x = 40 + 2`, untouched | H1008 | `=> 42`, visible | H1009 | `=> 42` |
+| b: `ef` on `function hud_fixture_fn() ... end` | none | retained `=> 42`, hidden; inline had the function result | H1011 | `=> hud_fixture_fn (generic function with 1 method)` |
+| c: `el`, `sleep(3); 7`, then `j` while waiting | none | retained `=> 42`, hidden; inline had `=> 7` | H1013 | `=> 7` |
+| d: first `el`, no REPL, untouched | H1005 + N1002/N1003/N1004 | `=> 42`, visible | H1005 + N1002/N1003/N1004 | `=> 42` |
+| e: first `el`, no REPL, `j` during startup | N1009/N1010/N1011, no HUD | retained `=> 42`, hidden; inline had `=> 42` | H1018 + N1015/N1016/N1017 | `=> 42` |
+
+The notification buffers contained `Julia REPL started in <fixture/project>`, `Julia REPL starting; the code will be sent when it is ready.`, and `julia-repl: connected to Julia REPL at localhost:2347` (steady) / `2348` (startup_move). They were not result HUDs. HUD RPC configs were editor-relative, NE anchored, non-focusable, zindex 60; no hosted REPL terminal window was open at result inspection.
+
+Changes:
+- Removed pending-item HUD permission/source-window state. Valid nonempty results now show the enabled HUD in whichever window is current when the result arrives, including after switching buffers/windows.
+- The HUD records that window's cursor position when opened. Only actual subsequent cursor-position changes dismiss it on CursorMoved; unchanged-position/delayed events cannot immediately hide a new HUD. InsertEnter/BufLeave in that window still dismiss it.
+- Retained `item.valid` and all existing region/edit tracking. Edited pending regions still suppress both stale inline and stale HUD results.
+- Help now says terminal auto-show is off by default, `<leader>ja` toggles it, and `<leader>jt` shows the terminal. Documented the current-window HUD policy, movement-after-arrival dismissal, and stale-edit suppression.
+
+Verification:
+- Re-ran a-e after the fix with the exact values shown above. Each HUD stayed visible for an additional one-second idle observation in source window 1000 / Normal mode. Explicit unchanged-position CursorMoved kept each visible; the next actual `j` hid each. Fresh equivalent sends for all five cases were also dismissed by actual InsertEnter, then C-c returned to Normal mode.
+- Pending edit: sent `sleep(3); 9`, then inserted `#` on that line during evaluation. The log received `=> 9`, but RPC showed no HUD floats and no inline mark on the edited row 6. Editing the already-annotated `x = 40 + 2` also removed its inline mark.
+- Current-window policy: sent `sleep(3); 7` from buffer 10/window 1000, then opened another buffer in window 1023 during evaluation. HUD window 1024 displayed `=> 7` while buffer 1/window 1023 was current. BufLeave from that current window hid it.
+- `nvim --headless -n /tmp/julia-hud-lifecycle-8718e9e4/steady/send.jl -c 'qa!'` exited 0 with no output/errors.
+- Regenerated tags with `nvim --headless -c 'helptags ~/.config/nvim/doc' -c 'qa!'`: exit 0, no output; help tag names did not change.
+- Cleanup: sent `exit()` only to the four test-hosted REPLs across the two runs. All terminal buffers and both port files disappeared; pids 150700, 154624, 161779, and 166417 were confirmed dead. Quit both test nvim runs; the named tmux session was absent. Removed the complete fixture directory/socket. No user sessions were killed and `-n` avoided swap files.
+
+Negative memory:
+- Tree-sitter textobject selection can emit CursorMoved after a send is captured even without an explicit user movement key. Do not use cursor events to revoke pending HUD delivery.
+- A hidden HUD buffer retaining an old result is not evidence that the new result appeared: inspect its actual floating window and buffer content together.
+
+Unresolved / next:
+- No failed acceptance items. Restart existing nvim instances to load the lifecycle fix.
+
+Signature: omp (JuliaHudVisibility / GPT-6.1)

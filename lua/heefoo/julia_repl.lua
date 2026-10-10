@@ -857,7 +857,7 @@ end
 -- Sending
 -- ---------------------------------------------------------------------------
 
--- REPLVim runs a connection's commands on one task. Keep the prior error alive
+-- The server runs a connection's commands on one task. Keep the prior error alive
 -- there: reference identity cannot collide or be recycled like an objectid.
 local before_input = [[begin
 	task_local_storage(:heefoo_julia_previous_err, isdefined(Main, :err) ? Main.err : nothing)
@@ -875,7 +875,7 @@ local after_input = [[let current_err = isdefined(Main, :err) ? Main.err : nothi
 	else
 		sprint(show, MIME"text/plain"(), Main.ans)
 	end
-	Text(REPLVim.JSON3.write((text=text, is_error=is_error, retained=fresh_error)))
+	Text(HeefooReplServer.json_encode(Dict("text" => text, "is_error" => is_error, "retained" => fresh_error)))
 end]]
 
 local function run_delivery(root)

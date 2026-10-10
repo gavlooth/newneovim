@@ -17,8 +17,10 @@ Commands~
         `vim.g.heefoo_julia_repl_port`.  There is no fixed default:
         `~/.julia/repl_vim.jl` serves on the first free port from 2345 and
         writes `<project>/.replvim-port`, removed on normal exit (only if the
-        file still belongs to that REPL).  Sends connect on their own; use
-        this only to reconnect manually.
+        file still belongs to that REPL).  Its `Main.HeefooReplServer` module
+        uses only Julia stdlibs (`Sockets`, `REPL`), so project dependencies
+        cannot conflict with server packages.  Sends connect on their own;
+        use this only to reconnect manually.
 
                                                 *:JuliaReplTerm*
    :JuliaReplTerm [float|split|hide]
@@ -93,11 +95,13 @@ Sending~
     and use `<leader>ee`/`ef` for unsaved experiments inside the module.
 
 Results~
-    Sends still run at the real REPL prompt via REPLVim `input`; no code or
-    module scoping is changed for capture.  Once the input callback returns,
-    a fixed `eval` query reads `ans` / `err` without rerunning the code or
-    changing `ans`.  Sends to a project are serialized through capture, so
-    fast or startup-queued sends cannot overwrite each other's result.
+    Sends run at the real REPL prompt via the stdlib server's `input` command;
+    input first switches from pkg/help/shell mode to the Julia prompt.  No code
+    or module scoping is changed for capture.  Once evaluation has finished
+    and the input callback returns, a fixed `eval` query reads `ans` / `err`
+    without rerunning the code or changing `ans`.  Sends to a project are
+    serialized through capture, so fast or startup-queued sends cannot
+    overwrite each other's result.
 
     The top-right, non-focusable HUD defaults to `=> result` or `!! error`,
     sized to at most 80 columns / 12 lines and then truncated.  Set

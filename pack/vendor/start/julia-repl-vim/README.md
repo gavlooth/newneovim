@@ -11,4 +11,10 @@ Kept here instead of vim.pack so `:PackUpdate` cannot overwrite the local fixes:
   routed every buffer's send to the most recently connected REPL; its global
   callbacks also mixed per-connection request IDs.
 
-The Julia server side (`REPLVim`) is installed separately in the Julia depot.
+The Julia server is `~/.julia/repl_vim.jl`, loaded with
+`julia -i --project=<root> -L ~/.julia/repl_vim.jl`. Its `Main.HeefooReplServer`
+module replaces the separately installed REPLVim package with a stdlib-only
+(`Sockets`, `REPL`) implementation of the same newline-delimited JSON protocol.
+It cannot conflict with the active project's packages. It switches to the
+Julia prompt before remote input and replies after evaluation finishes, so
+result capture also works when the terminal was left in `pkg>` mode.

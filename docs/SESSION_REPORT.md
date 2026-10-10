@@ -378,3 +378,22 @@ Unresolved / next:
 - No failed acceptance items. Restart existing nvim instances to load the launcher/module changes.
 
 Signature: omp (JuliaCrashKeep / GPT-6.1)
+
+## 2026-10-11 (Julia: dead HUD/log results, broken completion dropdown)
+
+Objective: the user reported that the HUD shows nothing, the log only shows `=> Result` / `nothing`, the terminal REPL "dies quickly", and blink's dropdown Tab doesn't navigate / Enter doesn't select.
+
+Root causes (all reproduced):
+- `~/.julia/repl_vim.jl` did `using REPLVim`; REPLVim's JSON3 needs Parsers 2, while batteryDemo resolves Parsers 3.0.0 (environment stacking prefers the project), so precompile failed (`typeparser not defined in Parsers`) and the hosted REPL exited. Loading Parsers 2 first was tested and breaks the project's CSV (`compilepattern not defined`): one Parsers per session.
+- The user then used an external REPL stuck in `pkg>` mode. REPLVim's `input` inserted into the julia-mode state without switching modes, so nothing evaluated, `ans` stayed `nothing`, and `nothing` results are intentionally hidden from the HUD.
+- julia-vim L2U (`tab="insert"` + `auto=1`) replaced blink's buffer-local insert `<Tab>`/`<CR>` with `<Plug>L2UTab`/`<Plug>L2UAutoSub` on buffer refresh, and its reinstate code crashes on Lua-callback maps (E716 `rhs`, E121). JETLS completion requests pending ~9 s delayed the menu to blink's 2 s timeout.
+
+Changes:
+- `nyklskmk`: `repl_vim.jl` is now `Main.HeefooReplServer` (Sockets + REPL only; same newline-JSON protocol: eval/input/complete/interrupt/exit), switches to julia mode before input, replies after evaluation, and restores raw mode. The julia_repl.lua capture uses `HeefooReplServer.json_encode`. Doc and vendored README updated.
+- `yyozwrpz`: `latex_to_unicode_tab="off"`, `auto=0`, `keymap=1` (`\alpha` converts as you type); Julia `completefunc` kept for `<C-Tab>`; blink `sources.providers.lsp.async=true`; cmdline `<CR>={'accept','fallback'}`.
+
+Verification (Sol subagents, real UI): batteryDemo env copy with Parsers 3 starts, and `using CSV, DataFrames` works alongside the server; HUD `=> 42`, `!! boom`, `=> 2` after 2.2 s, module send `=> 42`; from `pkg>` mode `y = 5` gives `=> 5`; client completion works; `exit()` removes the port file. Completion: in Julia and Lua buffers across 3 insert sessions each (with buffer switches), the menu shows in 8-102 ms, Tab/S-Tab cycle 1→2→1, Enter inserts the item without a newline, and `:messages` is empty.
+
+Trade-offs / next: `\alpha<Tab>` now yields `α` plus Tab's normal behaviour (L2U no longer owns Tab). The user's live REPL in pane 22:2 (pid 111470, `pkg>` mode) runs the old server code; restart it or let the first send start a hosted one.
+
+Signature: omp (claude-opus-5-5)

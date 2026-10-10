@@ -138,10 +138,13 @@ local function get_buffer_text(bufnr)
 	return lines_to_text(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false))
 end
 
-local function get_root_form_range(bufnr)
+-- Line range (1-based) of the node under the cursor, widened until its parent
+-- satisfies stop(parent, root).
+local function get_form_range(bufnr, stop)
 	local cursor = vim.api.nvim_win_get_cursor(0)
 	local row = cursor[1] - 1
-	local col = cursor[2]
+	-- On leading whitespace, start from the first token of the line.
+	local col = math.max(cursor[2], vim.fn.indent(cursor[1]))
 	local ok, parser = pcall(vim.treesitter.get_parser, bufnr, vim.bo[bufnr].filetype)
 	if not ok or not parser then
 		return nil
@@ -150,21 +153,30 @@ local function get_root_form_range(bufnr)
 	if not tree then
 		return nil
 	end
-	local node = tree:root():named_descendant_for_range(row, col, row, col)
-	if not node then
-		return nil
-	end
 	local root = tree:root()
-	local candidate = node
-	while candidate do
+	local candidate = root:named_descendant_for_range(row, col, row, col)
+	while candidate and candidate:id() ~= root:id() do
 		local parent = candidate:parent()
-		if not parent or parent:id() == root:id() then
+		if not parent or stop(parent, root) then
 			local start_row, _, end_row, _ = candidate:range()
 			return start_row + 1, end_row + 1
 		end
 		candidate = parent
 	end
 	return nil
+end
+
+local function get_root_form_range(bufnr)
+	return get_form_range(bufnr, function(parent, root)
+		return parent:id() == root:id()
+	end)
+end
+
+-- Innermost statement: a direct child of the file or of any body block.
+local function get_statement_range(bufnr)
+	return get_form_range(bufnr, function(parent, root)
+		return parent:id() == root:id() or parent:type() == "block"
+	end)
 end
 
 local function get_root_form_text(bufnr)
@@ -474,6 +486,24 @@ local function reopen_existing_repl(layout, enter)
 	return nil
 end
 
+-- julia-repl-vim keeps its socket in b:julia_repl, so every source buffer
+-- connects on its first send.
+local function ensure_connected()
+	local current = vim.b.julia_repl
+	if current ~= nil and current ~= vim.NIL then
+		return true
+	end
+	pcall(vim.cmd, "JuliaREPLConnectHere")
+	current = vim.b.julia_repl
+	return current ~= nil and current ~= vim.NIL
+end
+
+-- Leave Visual mode (setting '< and '>) and send that region.
+local function send_visual_region(tc)
+	vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
+	vim.cmd("JuliaREPLSendRegion")
+end
+
 local function send_with(command, opts)
 	opts = opts or {}
 	-- Where the eval was triggered
@@ -490,6 +520,9 @@ local function send_with(command, opts)
 	-- Run JuliaREPLSend / JuliaREPLSendRegion / %JuliaREPLSend from the origin window
 	if origin_win and vim.api.nvim_win_is_valid(origin_win) then
 		vim.api.nvim_set_current_win(origin_win)
+	end
+	if not ensure_connected() then
+		return
 	end
 
 	local run_sender
@@ -535,10 +568,7 @@ end
 function M.send_selection()
 	local bufnr = vim.api.nvim_get_current_buf()
 	send_with(function(tc)
-		vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
-		vim.api.nvim_feedkeys(tc("gv"), "nx", false)
-		vim.api.nvim_feedkeys(tc("<Plug>(REPLSendVisual-julia)"), "x", false)
-		vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
+		send_visual_region(tc)
 	end, { log_kind = "Selection", log_text = function()
 		return get_visual_text(bufnr)
 	end })
@@ -551,18 +581,15 @@ end
 
 function M.send_current_form()
 	local bufnr = vim.api.nvim_get_current_buf()
-	send_with(function(tc)
-		local form_motion = "vab"
-		if vim.fn.maparg("aj", "o") ~= "" or vim.fn.maparg("aj", "x") ~= "" then
-			form_motion = "vaj"
-		end
-		vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
-		vim.api.nvim_feedkeys(tc(form_motion), "nx", false)
-		vim.api.nvim_feedkeys(tc("<Plug>(REPLSendVisual-julia)"), "x", false)
-		vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
-	end, { log_kind = "Form", log_text = function()
-		return get_visual_text(bufnr)
-	end })
+	local start_row, end_row = get_statement_range(bufnr)
+	if not start_row then
+		vim.notify("Julia expression not found under cursor.", vim.log.levels.WARN)
+		return
+	end
+	send_with(("%d,%dJuliaREPLSend"):format(start_row, end_row), {
+		log_kind = "Form",
+		log_text = lines_to_text(vim.api.nvim_buf_get_lines(bufnr, start_row - 1, end_row, false)),
+	})
 end
 
 function M.send_textobject(query)
@@ -575,10 +602,7 @@ function M.send_textobject(query)
 	send_with(function(tc)
 		vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
 		ts_select.select_textobject(query, "textobjects")
-		vim.schedule(function()
-			vim.api.nvim_feedkeys(tc("<Plug>(REPLSendVisual-julia)"), "x", false)
-			vim.api.nvim_feedkeys(tc("<Esc>"), "nx", false)
-		end)
+		send_visual_region(tc)
 	end, { log_kind = "Textobject (" .. query .. ")", log_text = function()
 		return get_visual_text(bufnr)
 	end })

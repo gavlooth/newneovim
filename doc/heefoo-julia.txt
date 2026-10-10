@@ -9,10 +9,11 @@ Overview~
 Commands~
                                                 *:JuliaREPLConnectHere*
     :JuliaREPLConnectHere
-        Looks for `.replvim-port` (or a git/Project.toml root), reads the
-        stored host:port, and runs `:JuliaREPLConnect <port>` so the current
-        buffer can talk to the external julia-repl-vim server.  Use this after
-        you start your REPL with `using REPLVim; @async REPLVim.serve()`.
+        Runs `:JuliaREPLConnect <port>` for the current buffer.  The port is
+        read from `.replvim-port` (host:port) in the git/Project.toml root if
+        present, else `vim.g.heefoo_julia_repl_port`, else 2345 (the
+        `REPLVim.serve()` default).  Every eval key connects lazily on its
+        first send, so this is only needed to reconnect manually.
 
                                                 *:JuliaReplTerm*
    :JuliaReplTerm [float|split|hide]
@@ -22,13 +23,10 @@ Commands~
        `julia -i --project=. -L ~/.julia/repl_vim.jl`, but you can override it
        via `vim.g.heefoo_julia_repl_cmd` (string/argv/function) before this
        config loads.  The default layout is a rounded floating window; pass
-       `split` for a 15-line botright split.  Use `hide` (or `<leader>jth`) to
+       `split` for a 15-line botright split.  Use `hide` (or `<leader>jh`) to
        close the floating window without killing the REPL—run `:JuliaReplTerm`
        again to bring it back.  Inside the float press `q`, `<Esc>` (after
-       <C-\><C-n>), or `<M-q>` directly from terminal mode to hide it.  As soon
-       as `.replvim-port` appears in that root the helper automatically runs
-       `:JuliaREPLConnectHere`, so you normally don't have to press
-       `<leader>jc`; keep it handy if you want to retry manually.
+       <C-\><C-n>), or `<M-q>` directly from terminal mode to hide it.
 
                                                 *:JuliaReplLog*
    :JuliaReplLog [show|hide|toggle|clear]
@@ -42,27 +40,24 @@ Keymaps (buffer-local)~
 
         <leader>jc    Run `:JuliaREPLConnectHere`.
         <leader>jt    Shortcut for `:JuliaReplTerm` (floating REPL).
-        <leader>jtt   Shortcut for `:JuliaReplTerm split`.
-        <leader>jth   Hide the floating REPL without stopping it.
+        <leader>js    Shortcut for `:JuliaReplTerm split`.
         <leader>jr    Alias for `<leader>jt`.
         <leader>jf    Focus the floating REPL window.
-        <leader>jh    Alias for `<leader>jth`.
-        <leader>l or
-        <leader>jl    Send the current line (`JuliaREPLSend`).
-        <leader>e     Send the current Julia block/form.
-        <leader>e
-        (visual)      Send the visual selection (`JuliaREPLSendRegion`).
-        <leader>jb    Send the whole buffer (`%JuliaREPLSend`).
-        <localleader>ee
-        (normal)      Eval the current form.
-        <localleader>ee
-        (visual)      Eval the selection.
-        <localleader>er
-                      Eval the root form containing the cursor.
-        <localleader>ef
-                      Eval the whole file.
-        <localleader>el
-                      Toggle the Julia eval log buffer.
+        <leader>jh    Hide the floating REPL without stopping it.
+
+        <leader>ee    Send the statement under the cursor (innermost
+                      Tree-sitter node directly inside a file or body block).
+        <leader>ee
+        (visual)      Send the visual selection.
+        <leader>el    Send the current line.
+        <leader>eb    Send the whole buffer.
+        <leader>er    Send the top-level form containing the cursor.
+        <leader>ef    Send the function (`@function.outer`).
+        <leader>ei    Send the function body (`@function.inner`).
+        <leader>ec    Send the struct (`@class.outer`).
+        <leader>eo    Send the loop (`@loop.outer`).
+        <leader>ea    Send the argument (`@parameter.outer`).
+        <leader>ek    Send the block (`@block.outer`).
 
     Conjure mappings (`<localleader>e*`) still load for all other Lispy
     filetypes but intentionally skip Julia.
@@ -71,12 +66,9 @@ Typical workflow~
     1. `<leader>jt` (or `:JuliaReplTerm split`) to start Julia in the project
        root; the default command already loads `~/.julia/repl_vim.jl` so the
        REPLVim server spins up automatically.
-    2. Auto-connect fires as soon as `.replvim-port` shows up; tap `<leader>jc`
-       only if you need to retry manually.
-    3. Use `<localleader>ee`, `<localleader>er`, or `<localleader>ef` if you
-       want Conjure-style eval keys, or keep using `<leader>l`, `<leader>e`,
-       and `<leader>jb`.
-    4. Use `<localleader>el` to review the eval history in a scratch buffer.
+    2. Any `<leader>e*` key connects on first send; `<leader>jc` reconnects.
+    3. Use `<leader>ee`, `<leader>er`, `<leader>ef`, ... to send code.
+    4. Use `:JuliaReplLog` to review the eval history in a scratch buffer.
 
 Helptags~
     Run `:helptags ~/.config/nvim/doc` once so `:help heefoo-julia` becomes

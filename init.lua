@@ -729,7 +729,6 @@ end
 local julia_repl = require("heefoo.julia_repl")
 julia_repl.setup()
 
-local julia_autoconnect_timer
 local julia_float_repl = {
 	buf = nil,
 	win = nil,
@@ -759,45 +758,28 @@ local function julia_find_project_root(start_path)
 	return vim.fs.dirname(root)
 end
 
-local function julia_read_portfile(root)
+-- REPLVim.serve() listens on 2345 unless a project writes host:port to
+-- .replvim-port (or vim.g.heefoo_julia_repl_port overrides it).
+local function julia_resolve_port(root)
 	local file = io.open(root .. "/.replvim-port", "r")
-	if not file then
-		return nil
+	if file then
+		local line = file:read("*l") or ""
+		file:close()
+		local port = line:match(":(%d+)")
+		if port then
+			return tonumber(port)
+		end
 	end
-	local line = file:read("*l")
-	file:close()
-	if not line then
-		return nil
-	end
-	local host, port = line:match("([^:]+):(%d+)")
-	if not port then
-		return nil
-	end
-	return host, tonumber(port)
-end
-
-local function julia_stop_autoconnect_timer()
-	if julia_autoconnect_timer then
-		julia_autoconnect_timer:stop()
-		julia_autoconnect_timer:close()
-		julia_autoconnect_timer = nil
-	end
+	return tonumber(vim.g.heefoo_julia_repl_port) or 2345
 end
 
 local function julia_connect_here(target_root)
-	julia_stop_autoconnect_timer()
 	if vim.fn.exists(":JuliaREPLConnect") ~= 2 then
 		vim.notify("julia-repl-vim is not loaded; cannot connect to Julia REPL.", vim.log.levels.ERROR)
 		return
 	end
-	local root = julia_find_project_root(target_root)
-	local _, port = julia_read_portfile(root)
-	if not port then
-		vim.notify("No .replvim-port found in " .. root .. ".", vim.log.levels.ERROR)
-		return
-	end
+	local port = julia_resolve_port(julia_find_project_root(target_root))
 	vim.cmd("JuliaREPLConnect " .. port)
-	vim.notify("Julia REPL connected on port " .. port, vim.log.levels.INFO)
 end
 
 vim.api.nvim_create_user_command("JuliaREPLConnectHere", function(cmd)
@@ -895,34 +877,6 @@ local function julia_float_state_alive()
 	return julia_float_repl.buf ~= nil and julia_float_repl.job ~= nil
 end
 
-local function julia_start_autoconnect(root)
-	if not root or root == "" then
-		return
-	end
-	julia_stop_autoconnect_timer()
-	local attempts = 0
-	local max_attempts = 40
-	julia_autoconnect_timer = uv.new_timer()
-	julia_autoconnect_timer:start(400, 400, function()
-		attempts = attempts + 1
-		vim.schedule(function()
-			local _, port = julia_read_portfile(root)
-			if port then
-				julia_stop_autoconnect_timer()
-				local ok, err = pcall(julia_connect_here, root)
-				if not ok then
-					vim.notify("Julia auto-connect failed: " .. tostring(err), vim.log.levels.ERROR)
-				end
-				return
-			end
-			if attempts >= max_attempts then
-				julia_stop_autoconnect_timer()
-				vim.notify("Julia auto-connect timed out waiting for .replvim-port in " .. root, vim.log.levels.WARN)
-			end
-		end)
-	end)
-end
-
 local function julia_open_repl_terminal(layout)
 	local mode = (layout or "float"):lower()
 	if mode == "hide" then
@@ -960,7 +914,6 @@ local function julia_open_repl_terminal(layout)
 		cwd = root,
 		on_exit = function(_, exit_code, _)
 			vim.schedule(function()
-				julia_stop_autoconnect_timer()
 				if exit_code ~= 0 then
 					vim.notify(
 						"Julia REPL exited with code " .. tostring(exit_code)
@@ -1027,7 +980,6 @@ local function julia_open_repl_terminal(layout)
 	if mode == "float" then
 		julia_float_repl.job = job
 	end
-	julia_start_autoconnect(root)
 	vim.cmd("startinsert")
 	if win and vim.api.nvim_win_is_valid(win) then
 		julia_repl.mark_window(win)
@@ -1676,41 +1628,27 @@ vim.api.nvim_create_autocmd("FileType", {
 		end, { buffer = buf, silent = true, noremap = true, desc = "Julia REPL: focus" })
 		vim.keymap.set("n", "<leader>jh", "<Cmd>JuliaReplTerm hide<CR>", { buffer = buf, silent = true, desc = "Julia REPL: hide" })
 
-		-- Eval: send code via VimREPL socket
-		vim.keymap.set("n", "<leader>ee", function()
-			repl.send_current_form()
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: block under cursor" })
-		vim.keymap.set("x", "<leader>ee", function()
-			repl.send_selection()
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: selection" })
-		vim.keymap.set("n", "<leader>el", function()
-			repl.send_current_line()
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: line" })
-		vim.keymap.set("n", "<leader>eb", function()
-			repl.send_buffer()
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: buffer" })
-		vim.keymap.set("n", "<leader>er", function()
-			repl.send_root_form()
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: root form" })
+		-- Eval: send code via VimREPL socket (all under <leader>e)
+		local function emap(mode, lhs, fn, desc)
+			vim.keymap.set(mode, "<leader>e" .. lhs, fn, { buffer = buf, silent = true, noremap = true, desc = desc })
+		end
+		emap("n", "e", repl.send_current_form, "Julia eval: block under cursor")
+		emap("x", "e", repl.send_selection, "Julia eval: selection")
+		emap("n", "l", repl.send_current_line, "Julia eval: line")
+		emap("n", "b", repl.send_buffer, "Julia eval: buffer")
+		emap("n", "r", repl.send_root_form, "Julia eval: root form")
 
 		-- Eval treesitter textobjects
-		vim.keymap.set("n", "<leader>ef", function()
-			repl.send_textobject("@function.outer")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: function" })
-		vim.keymap.set("n", "<leader>ei", function()
-			repl.send_textobject("@function.inner")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: function inner" })
-		vim.keymap.set("n", "<leader>ec", function()
-			repl.send_textobject("@class.outer")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: class/struct" })
-		vim.keymap.set("n", "<leader>eo", function()
-			repl.send_textobject("@loop.outer")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: loop" })
-		vim.keymap.set("n", "<leader>ea", function()
-			repl.send_textobject("@parameter.outer")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: argument" })
-		vim.keymap.set("n", "<leader>ek", function()
-			repl.send_textobject("@block.outer")
-		end, { buffer = buf, silent = true, noremap = true, desc = "Julia eval: block" })
+		local function eobj(lhs, query, desc)
+			emap("n", lhs, function()
+				repl.send_textobject(query)
+			end, desc)
+		end
+		eobj("f", "@function.outer", "Julia eval: function")
+		eobj("i", "@function.inner", "Julia eval: function inner")
+		eobj("c", "@class.outer", "Julia eval: class/struct")
+		eobj("o", "@loop.outer", "Julia eval: loop")
+		eobj("a", "@parameter.outer", "Julia eval: argument")
+		eobj("k", "@block.outer", "Julia eval: block")
 	end,
 })

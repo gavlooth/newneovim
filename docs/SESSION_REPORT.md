@@ -74,3 +74,32 @@ Next actions / restart requirements:
 - Open shells must be restarted (or `rehash`) to pick up `~/.julia/bin`.
 
 Signature: omp (claude-opus-5-5)
+
+## 2026-10-10
+
+Objectives attempted:
+- Make the Julia send-to-REPL keys work, under the `<leader>e` prefix the user chose after trying `<leader>j` and `<leader>r`.
+
+Workspace/target: `~/.config/nvim/init.lua`, `lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, vim.pack checkout `julia-repl-vim/lua/julia-repl.lua`.
+
+Code/config changes made:
+- `send_selection`/`send_current_form`/`send_textobject` fed `<Plug>(REPLSendVisual-julia)`, which nothing defines, so they did nothing. Visual sends now use `<Esc>` + `:JuliaREPLSendRegion`.
+- `<leader>ee` used `vab` (inside parentheses), which is empty outside `(...)`. It now sends the innermost Tree-sitter statement (child of source_file or `block`) as a line range. `get_root_form_range` shares the same `get_form_range` walker.
+- Connecting needed `.replvim-port`, but `~/.julia/repl_vim.jl` never writes it, so connect and the 16 s autoconnect timer always failed. Port is now `.replvim-port` > `g:heefoo_julia_repl_port` > 2345. The timer is removed; `send_with` connects lazily per buffer (`b:julia_repl`) through `:JuliaREPLConnectHere`.
+- Eval maps: `<leader>e{e,l,b,r,f,i,c,o,a,k}` plus visual `ee`; `<leader>j*` is REPL control only.
+- Patched julia-repl-vim `on_data` line framing. Every list item after the first is a new line; the old code joined back-to-back JSON replies, which produced `E474: Trailing characters` on each send.
+
+Implementation coverage: 100% of the eval keys; basis: all exercised against a live REPLVim server.
+
+Commands and key results:
+- Detached tmux `julia -i -e 'using REPLVim; @async REPLVim.serve(2399)'` and headless nvim feeding `<Space>el/ee/ef/eo/er/eb` and `V<Space>ee` on a scratch file. All 9 sends evaluated in the REPL (indented statement → `202`, on `end` → whole function, multi-line paren expr → `404`). After the plugin patch, `:messages` has no errors.
+
+Negative memory:
+- julia-vim does not expose an `aj` map that `maparg` can see, so the `vaj` fallback never ran either.
+
+Unresolved / next actions:
+- The julia-repl-vim patch is in the vim.pack checkout and `:PackUpdate` may revert it (git conflict or overwrite). Upstream it, or fork the repo and point `gh()` at the fork.
+- The connection is still per buffer, so each Julia buffer connects on its first send.
+- Running nvim instances must be restarted to pick up the new maps (`:source` does not re-fire FileType).
+
+Signature: omp (claude-opus-5-5)

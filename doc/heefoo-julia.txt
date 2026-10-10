@@ -40,10 +40,13 @@ Commands~
                                                 *:JuliaReplLog*
    :JuliaReplLog [show|hide|toggle|clear]
        Opens a scratch buffer recording sent code and its result directly
-       below each code block, in a ```text block (errors start with `!!`).
+       below each code block, both in fenced Julia blocks with syntax
+       highlighting (`=>` for values, `!!` for errors).  Error first lines
+       use ErrorMsg; the remaining stacktrace is dimmed with Comment.
        Results stay paired with their send even when several sends are queued.
        The log keeps full multi-line output; clearing it also discards results
-       still pending for the cleared entries.
+       still pending for the cleared entries.  Show focuses the log at its
+       last line, reusing a log window already visible in the current tab.
 
                                                 *:JuliaReplAutoShow*
    :JuliaReplAutoShow [on|off]
@@ -58,6 +61,12 @@ Commands~
    :JuliaReplHud [on|off]
        Toggle the latest-result HUD (no argument toggles).  Default: on,
        controlled by `vim.g.heefoo_julia_hud`.  Turning it off closes it.
+   :JuliaReplHud style minimal
+   :JuliaReplHud style log
+       Select `vim.g.heefoo_julia_hud_style` (default: "minimal").
+       Minimal shows only the result, as before.  Log shows up to three lines
+       of the sent code, a `# …` marker for omitted code, then the result.
+       Both use Julia Tree-sitter highlighting and the same size/lifecycle.
 
 Sending~
     Every `<leader>e*` key captures its code when pressed.  If the buffer's
@@ -78,13 +87,29 @@ Results~
     changing `ans`.  Sends to a project are serialized through capture, so
     fast or startup-queued sends cannot overwrite each other's result.
 
-    The top-right, non-focusable HUD shows `=> result` or `!! error` (error
-    highlight), sized to at most 80 columns / 12 lines and then truncated.
+    The top-right, non-focusable HUD defaults to `=> result` or `!! error`,
+    sized to at most 80 columns / 12 lines and then truncated.  Set
+    `vim.g.heefoo_julia_hud_style = "log"` for code plus result, like Conjure's
+    log HUD, or "minimal" for the default result-only display.  Julia syntax
+    highlighting applies in both styles; errors have a red ErrorMsg first
+    result line and dimmed Comment stacktrace lines.
     When enabled, results appear in the current window even if you moved or
     switched buffers/windows while waiting for evaluation or REPL startup.
     After it appears, the next cursor movement, InsertEnter, or BufLeave in
     that window hides it.  CursorMoved without a changed cursor position does
-    not hide a newly opened HUD.  The HUD never changes your window or mode.
+    not hide a newly opened HUD.  Normal HUD display never changes your window
+    or mode.
+
+    `<leader>ep` re-shows whichever result arrived last, across all buffers
+    and projects, without re-evaluating.  It uses the current style/window
+    and the same hide-on-movement lifecycle; HUD off still takes precedence.
+    An empty (`nothing`) result is still omitted.
+
+    `<leader>jH` focuses a visible HUD and replaces its truncated content with
+    the FULL result (and full code in log style).  Its window still has the
+    80x12 caps, but you can scroll horizontally/vertically and yank normally.
+    Cursor movement inside this focused view does not dismiss it.
+    `q` or `<Esc>` closes it and returns to the window you focused it from.
 
     Inline `=> result` (or `!! error`) shows the first result line, truncated
     to 80 columns, at the end of the last sent line.  Set
@@ -105,30 +130,52 @@ Results~
     an old value/error.  With terminal auto-show off, the message also names
     `<leader>jt` to view the details.
 
+Stacktrace source jumps~
+    In the log or focused HUD, `gf` / `<CR>` opens a Julia stack frame's file
+    at its line in the previous non-log source window.  Both compact
+    `@ Demo ~/x/src/Demo.jl:3` and full stacktraces (frame description followed
+    by an indented `@ Module file:line`, optionally `[inlined]`) are supported.
+    You can also jump from a full trace's `[n] function(...)` description.
+    `~` is expanded.  Base paths such as `@ Base ./error.jl:44` resolve against
+    Julia's `Sys.BINDIR`-relative `share/julia/base` directory, queried once
+    from `julia` on PATH and cached; the lookup does not change the REPL.
+    `@ Main REPL[3]:1` / `@ REPL[3]:1` has no file: a message explains that it
+    cannot be opened.  Missing files also produce a message.
+
 Keymaps (buffer-local)~
     These attach automatically in Julia buffers.
 
-        <leader>jc    Run `:JuliaREPLConnectHere`.
-        <leader>jt    Shortcut for `:JuliaReplTerm` (floating REPL).
-        <leader>js    Shortcut for `:JuliaReplTerm split`.
-        <leader>jr    Alias for `<leader>jt`.
-        <leader>jf    Focus the floating REPL window.
-        <leader>jh    Hide the floating REPL without stopping it.
-        <leader>ja    Toggle REPL auto-show and report the new state.
+    Key             Mode    Action~
+    <leader>jc      Normal  Connect (`:JuliaREPLConnectHere`).
+    <leader>jt      Normal  Open/focus the floating REPL.
+    <leader>js      Normal  Open/focus the REPL in a split.
+    <leader>jr      Normal  Alias for `<leader>jt`.
+    <leader>jf      Normal  Focus the floating REPL.
+    <leader>jh      Normal  Hide the REPL without stopping it.
+    <leader>ja      Normal  Toggle terminal auto-show.
+    <leader>jl      Normal  Open/focus the log in a horizontal split.
+    <leader>jv      Normal  Open/focus the log in a vertical split.
+    <leader>jL      Normal  Open/focus the log in a new tab.
+    <leader>jH      Normal  Focus a visible HUD with the full result.
+    <leader>ep      Normal  Re-show the last-arriving result HUD.
+    <leader>ee      Normal  Send the statement under the cursor (innermost
+                           Tree-sitter node inside a file/body block).
+    <leader>ee      Visual  Send the selection.
+    <leader>el      Normal  Send the current line.
+    <leader>eb      Normal  Send the whole buffer.
+    <leader>er      Normal  Send the top-level form containing the cursor.
+    <leader>ef      Normal  Send the function (`@function.outer`).
+    <leader>ei      Normal  Send the function body (`@function.inner`).
+    <leader>ec      Normal  Send the struct (`@class.outer`).
+    <leader>eo      Normal  Send the loop (`@loop.outer`).
+    <leader>ea      Normal  Send the argument (`@parameter.outer`).
+    <leader>ek      Normal  Send the block (`@block.outer`).
 
-        <leader>ee    Send the statement under the cursor (innermost
-                      Tree-sitter node directly inside a file or body block).
-        <leader>ee
-        (visual)      Send the visual selection.
-        <leader>el    Send the current line.
-        <leader>eb    Send the whole buffer.
-        <leader>er    Send the top-level form containing the cursor.
-        <leader>ef    Send the function (`@function.outer`).
-        <leader>ei    Send the function body (`@function.inner`).
-        <leader>ec    Send the struct (`@class.outer`).
-        <leader>eo    Send the loop (`@loop.outer`).
-        <leader>ea    Send the argument (`@parameter.outer`).
-        <leader>ek    Send the block (`@block.outer`).
+    Each log key focuses its last line.  If a log window is already visible
+    in the current tab, all three reuse it instead of creating a split/tab.
+    Within the log and focused HUD:~
+    gf / <CR>       Normal  Jump to a stacktrace file/line in the source window.
+    q / <Esc>       Normal  Close the focused HUD and return (HUD only).
 
     Conjure mappings (`<localleader>e*`) still load for all other Lispy
     filetypes but intentionally skip Julia.
@@ -139,7 +186,8 @@ Typical workflow~
     2. For packages, run `using <Package>` once; sends from inside the
        module then update it in place.
     3. Use `<leader>ee`, `<leader>er`, `<leader>ef`, ... to send code.
-    4. Use `:JuliaReplLog` to review the eval history in a scratch buffer.
+    4. Use `<leader>jl` / `jv` / `jL` to review the full eval log, or `ep` to
+       re-show a hidden HUD and `jH` to focus/scroll/yank the full result.
 
 Helptags~
     Run `:helptags ~/.config/nvim/doc` once so `:help heefoo-julia` becomes

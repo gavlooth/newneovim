@@ -1587,6 +1587,16 @@ vim.api.nvim_create_autocmd("FileType", {
 		end, { buffer = buf, silent = true, noremap = true, desc = "Julia REPL: focus" })
 		vim.keymap.set("n", "<leader>jh", "<Cmd>JuliaReplTerm hide<CR>", { buffer = buf, silent = true, desc = "Julia REPL: hide" })
 		vim.keymap.set("n", "<leader>ja", "<Cmd>JuliaReplAutoShow<CR>", { buffer = buf, silent = true, desc = "Julia REPL: toggle auto-show" })
+		vim.keymap.set("n", "<leader>jl", function()
+			repl.show_log({ layout = "horizontal" })
+		end, { buffer = buf, silent = true, desc = "Julia log: horizontal split" })
+		vim.keymap.set("n", "<leader>jv", function()
+			repl.show_log({ layout = "vertical" })
+		end, { buffer = buf, silent = true, desc = "Julia log: vertical split" })
+		vim.keymap.set("n", "<leader>jL", function()
+			repl.show_log({ layout = "tab" })
+		end, { buffer = buf, silent = true, desc = "Julia log: new tab" })
+		vim.keymap.set("n", "<leader>jH", repl.focus_hud, { buffer = buf, silent = true, desc = "Julia HUD: focus full result" })
 
 		-- Eval: send code via VimREPL socket (all under <leader>e)
 		local function emap(mode, lhs, fn, desc)
@@ -1597,6 +1607,7 @@ vim.api.nvim_create_autocmd("FileType", {
 		emap("n", "l", repl.send_current_line, "Julia eval: line")
 		emap("n", "b", repl.send_buffer, "Julia eval: buffer")
 		emap("n", "r", repl.send_root_form, "Julia eval: root form")
+		emap("n", "p", repl.reshow_result, "Julia eval: re-show last result HUD")
 
 		-- Eval treesitter textobjects
 		local function eobj(lhs, query, desc)

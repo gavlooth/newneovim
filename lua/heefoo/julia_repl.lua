@@ -12,6 +12,7 @@ local provider = {
 local log_state = {
 	buf = nil,
 	win = nil,
+	sources = {},
 }
 
 -- Sends issued before the buffer is connected: bufnr -> { root, items }.
@@ -20,9 +21,142 @@ local pending = {}
 local deliveries = {}
 local result_ns = vim.api.nvim_create_namespace("heefoo_julia_result")
 local log_ns = vim.api.nvim_create_namespace("heefoo_julia_log_result")
+local log_highlight_ns = vim.api.nvim_create_namespace("heefoo_julia_log_highlight")
+local hud_ns = vim.api.nvim_create_namespace("heefoo_julia_hud_highlight")
 local regions = {}
 local hud = {}
 local log_generation = 0
+local last_result
+local julia_base
+local base_callbacks
+
+local function highlight_error(buf, ns, first, count)
+	for row = first, first + count - 1 do
+		vim.api.nvim_buf_set_extmark(buf, ns, row, 0, {
+			line_hl_group = row == first and "ErrorMsg" or "Comment",
+			priority = 300,
+		})
+	end
+end
+
+local function result_lines(result)
+	local lines = vim.split(result.text == "" and "nothing" or result.text, "\n", { plain = true })
+	lines[1] = (result.is_error and "!! " or "=> ") .. lines[1]
+	return lines
+end
+
+local function source_window(win)
+	while win and vim.api.nvim_win_is_valid(win) do
+		local buf = vim.api.nvim_win_get_buf(win)
+		if buf == log_state.buf then
+			win = log_state.sources[win]
+		elseif buf == hud.buf then
+			win = hud.source_win
+		else
+			return win
+		end
+	end
+end
+
+local function with_julia_base(callback)
+	if julia_base ~= nil then
+		callback(julia_base)
+		return
+	end
+	if base_callbacks then
+		table.insert(base_callbacks, callback)
+		return
+	end
+	base_callbacks = { callback }
+	local julia = vim.fn.exepath("julia")
+	if julia == "" then
+		julia_base = false
+	else
+		vim.system({
+			julia, "--startup-file=no", "-e",
+			'print(normpath(joinpath(Sys.BINDIR, Base.DATAROOTDIR, "julia", "base")))',
+		}, { text = true }, function(result)
+			vim.schedule(function()
+				julia_base = result.code == 0 and vim.trim(result.stdout) or false
+				local callbacks = base_callbacks
+				base_callbacks = nil
+				for _, fn in ipairs(callbacks) do
+					fn(julia_base)
+				end
+			end)
+		end)
+		return
+	end
+	local callbacks = base_callbacks
+	base_callbacks = nil
+	for _, fn in ipairs(callbacks) do
+		fn(julia_base)
+	end
+end
+
+function M.jump_stacktrace()
+	local line = vim.api.nvim_get_current_line()
+	if line:match("^%s*%[%d+%]") and not line:find("@", 1, true) then
+		local row = vim.api.nvim_win_get_cursor(0)[1]
+		line = vim.api.nvim_buf_get_lines(0, row, row + 1, false)[1] or line
+	end
+	line = line:gsub("%s*%[inlined%]%s*$", "")
+	local location, row = line:match("@%s+(.+):(%d+)%s*$")
+	if not location then
+		vim.notify("No Julia stacktrace location on this line.", vim.log.levels.INFO)
+		return
+	end
+	local path = location:match("^%S+%s+(.+)$") or location
+	if path:match("^REPL%[%d+%]$") then
+		vim.notify("Julia REPL stack frames have no file to open.", vim.log.levels.INFO)
+		return
+	end
+	local win = source_window(vim.api.nvim_get_current_win())
+	if not win then
+		vim.notify("No previous source window for this Julia stacktrace.", vim.log.levels.WARN)
+		return
+	end
+	local function open_file(file)
+		if not vim.api.nvim_win_is_valid(win) then
+			return
+		end
+		if vim.fn.filereadable(file) ~= 1 then
+			vim.notify("Julia stacktrace file not found: " .. file, vim.log.levels.WARN)
+			return
+		end
+		if hud.focused then
+			M.close_hud()
+		end
+		local buf = vim.fn.bufadd(file)
+		-- A source jump reads Julia's installed files; it is not a sudo edit.
+		if vim.fn.filewritable(file) ~= 1 and vim.g.suda_smart_edit == 1 then
+			vim.b[buf].suda_smart_edit_checked = 1
+		end
+		vim.fn.bufload(buf)
+		vim.api.nvim_set_current_win(win)
+		vim.api.nvim_win_set_buf(win, buf)
+		vim.api.nvim_win_set_cursor(win, { math.min(tonumber(row), vim.api.nvim_buf_line_count(buf)), 0 })
+	end
+	if path:sub(1, 2) == "./" then
+		with_julia_base(function(base)
+			if not base or base == "" then
+				vim.notify("Cannot locate Julia's share/julia/base directory.", vim.log.levels.WARN)
+				return
+			end
+			open_file(vim.fs.joinpath(base, path:sub(3)))
+		end)
+	else
+		open_file(vim.fn.expand(path))
+	end
+end
+
+local function stacktrace_maps(buf)
+	for _, key in ipairs({ "gf", "<CR>" }) do
+		vim.keymap.set("n", key, M.jump_stacktrace, {
+			buffer = buf, silent = true, desc = "Julia stacktrace: jump to source",
+		})
+	end
+end
 
 -- Seconds to wait for a REPL server to accept connections (Julia startup).
 local CONNECT_TIMEOUT_MS = 60000
@@ -57,6 +191,8 @@ local function ensure_log_buffer()
 		"Sent code and results are recorded here for quick review.",
 	})
 	log_state.buf = buf
+	stacktrace_maps(buf)
+	pcall(vim.treesitter.start, buf, "markdown")
 	return buf
 end
 
@@ -69,25 +205,33 @@ local function find_log_win()
 	return nil
 end
 
-local function show_log_window(enter)
+local function show_log_window(enter, layout)
+	local previous = source_window(vim.api.nvim_get_current_win())
 	local buf = ensure_log_buffer()
 	local win = find_log_win()
-	if win and vim.api.nvim_win_is_valid(win) then
-		log_state.win = win
-		if enter then
-			vim.api.nvim_set_current_win(win)
+	if not win then
+		if layout == "vertical" then
+			vim.cmd("botright vsplit")
+		elseif layout == "tab" then
+			vim.cmd("tabnew")
+		else
+			vim.cmd("botright 12split")
 		end
-		return win
+		win = vim.api.nvim_get_current_win()
+		vim.api.nvim_win_set_buf(win, buf)
+		vim.api.nvim_set_option_value("number", false, { win = win })
+		vim.api.nvim_set_option_value("relativenumber", false, { win = win })
+		vim.api.nvim_set_option_value("wrap", false, { win = win })
 	end
-	vim.cmd("botright 12split")
-	win = vim.api.nvim_get_current_win()
-	vim.api.nvim_win_set_buf(win, buf)
-	vim.api.nvim_set_option_value("number", false, { win = win })
-	vim.api.nvim_set_option_value("relativenumber", false, { win = win })
-	vim.api.nvim_set_option_value("wrap", false, { win = win })
 	log_state.win = win
-	if not enter then
-		vim.cmd("wincmd p")
+	if previous then
+		log_state.sources[win] = previous
+	end
+	vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 })
+	if enter then
+		vim.api.nvim_set_current_win(win)
+	elseif previous then
+		vim.api.nvim_set_current_win(previous)
 	end
 	return win
 end
@@ -121,6 +265,7 @@ local function append_log_entry(kind, text)
 	return {
 		mark = vim.api.nvim_buf_set_extmark(buf, log_ns, vim.api.nvim_buf_line_count(buf) - 1, 0, {}),
 		generation = log_generation,
+		code = text,
 	}
 end
 
@@ -133,23 +278,35 @@ local function append_log_result(entry, result)
 	if #pos == 0 then
 		return
 	end
-	local lines = { "", "```text" }
-	local text = result.text == "" and "nothing" or result.text
-	for index, line in ipairs(vim.split(text, "\n", { plain = true })) do
-		table.insert(lines, (index == 1 and (result.is_error and "!! " or "=> ") or "") .. line)
-	end
+	local lines = { "", result.is_error and "**!! Error**" or "**=> Result**", "", "```julia" }
+	local output = vim.split(result.text == "" and "nothing" or result.text, "\n", { plain = true })
+	vim.list_extend(lines, output)
 	table.insert(lines, "```")
 	vim.api.nvim_buf_set_lines(buf, pos[1] + 1, pos[1] + 1, false, lines)
+	if result.is_error then
+		highlight_error(buf, log_highlight_ns, pos[1] + 5, #output)
+	end
 	vim.api.nvim_buf_del_extmark(buf, log_ns, entry.mark)
 end
 
 local function hide_hud()
-	if hud.win and vim.api.nvim_win_is_valid(hud.win) then
-		vim.api.nvim_win_close(hud.win, true)
-	end
+	local win = hud.win
+	local previous = hud.source_win
+	local focused = hud.focused
 	hud.win = nil
 	hud.source_win = nil
 	hud.cursor = nil
+	hud.focused = false
+	if win and vim.api.nvim_win_is_valid(win) then
+		vim.api.nvim_win_close(win, true)
+	end
+	if focused and previous and vim.api.nvim_win_is_valid(previous) then
+		vim.api.nvim_set_current_win(previous)
+	end
+end
+
+function M.close_hud()
+	hide_hud()
 end
 
 -- Truncate by display cells, without cutting a UTF-8 character.
@@ -169,7 +326,58 @@ local function truncate(text, width)
 	return vim.fn.strcharpart(text, 0, low) .. "…"
 end
 
-local function show_hud(result)
+local function hud_lines(entry, full)
+	local lines = {}
+	if vim.g.heefoo_julia_hud_style == "log" then
+		local code = vim.split(entry.code, "\n", { plain = true })
+		local count = full and #code or math.min(3, #code)
+		vim.list_extend(lines, vim.list_slice(code, 1, count))
+		if count < #code then
+			table.insert(lines, "# …")
+		end
+		table.insert(lines, "")
+	end
+	local first = #lines
+	vim.list_extend(lines, result_lines(entry.result))
+	return lines, first
+end
+
+local function set_hud_content(entry, full, max_width, max_height)
+	local lines, first = hud_lines(entry, full)
+	if not full and #lines > max_height then
+		lines = vim.list_slice(lines, 1, max_height)
+		lines[max_height] = "…"
+	end
+	local width = 1
+	for index, line in ipairs(lines) do
+		if not full then
+			lines[index] = truncate(line, max_width)
+		end
+		width = math.max(width, math.min(max_width, vim.fn.strdisplaywidth(lines[index])))
+	end
+	vim.api.nvim_buf_clear_namespace(hud.buf, hud_ns, 0, -1)
+	vim.api.nvim_buf_set_lines(hud.buf, 0, -1, false, lines)
+	-- Parse code and output separately, excluding the HUD's non-Julia prefix.
+	local ok, parser = pcall(vim.treesitter.get_parser, hud.buf, "julia")
+	if ok and parser then
+		local ranges = {}
+		if first < #lines then
+			table.insert(ranges, { { first, 3, #lines - 1, #lines[#lines] } })
+		end
+		if first > 0 then
+			local row = math.min(first - 1, #lines - 1)
+			table.insert(ranges, 1, { { 0, 0, row, first < #lines and 0 or #lines[row + 1] } })
+		end
+		parser:set_included_regions(ranges)
+	end
+	pcall(vim.treesitter.start, hud.buf, "julia")
+	if entry.result.is_error and first < #lines then
+		highlight_error(hud.buf, hud_ns, first, #lines - first)
+	end
+	return width, math.min(max_height, #lines)
+end
+
+local function show_hud(entry)
 	hide_hud()
 	if vim.g.heefoo_julia_hud == false then
 		return
@@ -179,33 +387,48 @@ local function show_hud(result)
 	if max_width < 4 or max_height < 1 then
 		return
 	end
-	local lines = vim.split(result.text, "\n", { plain = true })
-	lines[1] = (result.is_error and "!! " or "=> ") .. lines[1]
-	if #lines > max_height then
-		lines = vim.list_slice(lines, 1, max_height)
-		lines[max_height] = "…"
-	end
-	local width = 1
-	for index, line in ipairs(lines) do
-		lines[index] = truncate(line, max_width)
-		width = math.max(width, vim.fn.strdisplaywidth(lines[index]))
-	end
 	if not hud.buf or not vim.api.nvim_buf_is_valid(hud.buf) then
 		hud.buf = vim.api.nvim_create_buf(false, true)
 		vim.bo[hud.buf].bufhidden = "hide"
+		stacktrace_maps(hud.buf)
+		for _, key in ipairs({ "q", "<Esc>" }) do
+			vim.keymap.set("n", key, M.close_hud, { buffer = hud.buf, silent = true, desc = "Close Julia result HUD" })
+		end
 	end
-	vim.api.nvim_buf_set_lines(hud.buf, 0, -1, false, lines)
+	hud.entry = entry
+	local width, height = set_hud_content(entry, false, max_width, max_height)
 	hud.win = vim.api.nvim_open_win(hud.buf, false, {
 		relative = "editor", anchor = "NE", row = 1, col = vim.o.columns - 1,
-		width = width, height = #lines, style = "minimal", border = "rounded",
+		width = width, height = height, style = "minimal", border = "rounded",
 		focusable = false, zindex = 60,
 	})
 	-- Results follow the current window, even after movement during evaluation.
 	hud.source_win = vim.api.nvim_get_current_win()
 	hud.cursor = vim.api.nvim_win_get_cursor(hud.source_win)
 	vim.wo[hud.win].wrap = false
-	vim.wo[hud.win].winhighlight = result.is_error and "Normal:ErrorMsg,FloatBorder:ErrorMsg"
+	vim.wo[hud.win].winhighlight = entry.result.is_error and "Normal:NormalFloat,FloatBorder:ErrorMsg"
 		or "Normal:NormalFloat,FloatBorder:FloatBorder"
+end
+
+function M.reshow_result()
+	if not last_result or last_result.result.text == "" then
+		vim.notify("No Julia result to show.", vim.log.levels.INFO)
+		return
+	end
+	show_hud(last_result)
+end
+
+function M.focus_hud()
+	if not hud.win or not vim.api.nvim_win_is_valid(hud.win) then
+		vim.notify("No visible Julia result HUD to focus.", vim.log.levels.INFO)
+		return
+	end
+	local width, height = set_hud_content(hud.entry, true, math.min(80, vim.o.columns - 4),
+		math.min(12, vim.o.lines - vim.o.cmdheight - 4))
+	vim.api.nvim_win_set_config(hud.win, { focusable = true, width = width, height = height })
+	hud.focused = true
+	vim.api.nvim_set_current_win(hud.win)
+	vim.api.nvim_win_set_cursor(hud.win, { 1, 0 })
 end
 
 local function invalidate_region(item)
@@ -261,6 +484,7 @@ end
 
 local function display_result(item, result)
 	append_log_result(item.log, result)
+	last_result = { code = item.log and item.log.code or item.text, result = result }
 	if not item.valid or not vim.api.nvim_buf_is_valid(item.bufnr) or result.text == "" then
 		hide_hud()
 		return
@@ -275,7 +499,7 @@ local function display_result(item, result)
 			virt_text_pos = "eol",
 		})
 	end
-	show_hud(result)
+	show_hud(last_result)
 end
 
 local function ensure_defaults()
@@ -290,6 +514,9 @@ local function ensure_defaults()
 	end
 	if vim.g.heefoo_julia_hud == nil then
 		vim.g.heefoo_julia_hud = true
+	end
+	if vim.g.heefoo_julia_hud_style == nil then
+		vim.g.heefoo_julia_hud_style = "minimal"
 	end
 	if vim.g.heefoo_julia_inline == nil then
 		vim.g.heefoo_julia_inline = true
@@ -325,8 +552,17 @@ local function register_commands()
 
 	vim.api.nvim_create_user_command("JuliaReplHud", function(cmd)
 		local arg = string.lower(cmd.args)
+		local style = arg:match("^style%s+(%S+)$")
+		if style == "minimal" or style == "log" then
+			vim.g.heefoo_julia_hud_style = style
+			if hud.win and vim.api.nvim_win_is_valid(hud.win) then
+				show_hud(hud.entry)
+			end
+			vim.notify("Julia result HUD style: " .. style, vim.log.levels.INFO)
+			return
+		end
 		if arg ~= "" and arg ~= "on" and arg ~= "off" then
-			vim.notify("Usage: :JuliaReplHud [on|off]", vim.log.levels.WARN)
+			vim.notify("Usage: :JuliaReplHud [on|off|style minimal|style log]", vim.log.levels.WARN)
 			return
 		end
 		vim.g.heefoo_julia_hud = arg == "on" or arg == "" and vim.g.heefoo_julia_hud == false
@@ -335,18 +571,18 @@ local function register_commands()
 		end
 		vim.notify("Julia result HUD " .. (vim.g.heefoo_julia_hud and "enabled" or "disabled"), vim.log.levels.INFO)
 	end, {
-		nargs = "?",
-		complete = function()
-			return { "on", "off" }
+		nargs = "*",
+		complete = function(_, line)
+			return line:match("JuliaReplHud%s+style%s") and { "minimal", "log" } or { "on", "off", "style" }
 		end,
-		desc = "Toggle the Julia result HUD",
+		desc = "Toggle the Julia result HUD or select its style",
 	})
 
 	vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave" }, {
 		group = vim.api.nvim_create_augroup("HeefooJuliaResults", { clear = true }),
 		callback = function(args)
 			local win = vim.api.nvim_get_current_win()
-			if hud.source_win ~= win then
+			if hud.focused or hud.source_win ~= win then
 				return
 			end
 			if args.event == "CursorMoved" then
@@ -505,7 +741,7 @@ end
 
 function M.show_log(opts)
 	opts = opts or {}
-	return show_log_window(opts.enter ~= false)
+	return show_log_window(opts.enter ~= false, opts.layout)
 end
 
 function M.toggle_log()
@@ -521,6 +757,7 @@ end
 function M.clear_log()
 	local buf = ensure_log_buffer()
 	log_generation = log_generation + 1
+	vim.api.nvim_buf_clear_namespace(buf, log_highlight_ns, 0, -1)
 	vim.api.nvim_buf_clear_namespace(buf, log_ns, 0, -1)
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
 		"# Julia Eval Log",

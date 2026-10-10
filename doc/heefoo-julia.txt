@@ -39,15 +39,26 @@ Commands~
 
                                                 *:JuliaReplLog*
    :JuliaReplLog [show|hide|toggle|clear]
-       Opens a scratch buffer that records code sent through the Julia helper.
-       This is a lightweight eval history, closer to Conjure's log workflow,
-       and it is useful when you want to review what you sent without jumping
-       back through the terminal REPL scrollback.
+       Opens a scratch buffer recording sent code and its result directly
+       below each code block, in a ```text block (errors start with `!!`).
+       Results stay paired with their send even when several sends are queued.
+       The log keeps full multi-line output; clearing it also discards results
+       still pending for the cleared entries.
 
                                                 *:JuliaReplAutoShow*
    :JuliaReplAutoShow [on|off]
        When on (default), each send reshows that project's hidden REPL float
        without taking focus or entering Insert mode in the source buffer.
+       When off, sends never open a REPL window, including the first send
+       that starts its job.  The hidden terminal buffer keeps all input and
+       output; `<leader>jt` / `:JuliaReplTerm` shows it on demand.  With no
+       argument, toggles and reports the new state (also `<leader>ja`).
+       Set `vim.g.heefoo_julia_repl_autoshow = false` for this default.
+
+                                                *:JuliaReplHud*
+   :JuliaReplHud [on|off]
+       Toggle the latest-result HUD (no argument toggles).  Default: on,
+       controlled by `vim.g.heefoo_julia_hud`.  Turning it off closes it.
 
 Sending~
     Every `<leader>e*` key captures its code when pressed.  If the buffer's
@@ -61,6 +72,37 @@ Sending~
     package workflow is: `using X` once, save files for Revise to pick up,
     and use `<leader>ee`/`ef` for unsaved experiments inside the module.
 
+Results~
+    Sends still run at the real REPL prompt via REPLVim `input`; no code or
+    module scoping is changed for capture.  Once the input callback returns,
+    a fixed `eval` query reads `ans` / `err` without rerunning the code or
+    changing `ans`.  Sends to a project are serialized through capture, so
+    fast or startup-queued sends cannot overwrite each other's result.
+
+    The top-right, non-focusable HUD shows `=> result` or `!! error` (error
+    highlight), sized to at most 80 columns / 12 lines and then truncated.
+    CursorMoved, InsertEnter, or BufLeave in its source window hides it;
+    moving away during a slow evaluation prevents a late HUD from appearing.
+    The HUD never changes your source window or mode.
+
+    Inline `=> result` (or `!! error`) shows the first result line, truncated
+    to 80 columns, at the end of the last sent line.  Set
+    `vim.g.heefoo_julia_inline = false` to disable new inline results.
+    Sending an overlapping region or changing any of its lines clears the
+    annotation; editing while a result is pending prevents a stale annotation.
+
+    `nothing` produces no HUD or inline annotation, but is recorded in the
+    log.  A trailing `;` still suppresses the terminal's display; `ans` is
+    updated, so the HUD, inline annotation, and log show its value.
+    Multi-line / long output is truncated only in the HUD and inline display.
+
+    Capture retains the previous `err` by reference on the connection's
+    Julia task and checks `Base.active_repl.waserror`.  Julia 1.13 does not
+    retain certain trivial errors (e.g. parse errors / undefined names) in
+    `err`; those show `!! error (details in the REPL terminal)` rather than
+    an old value/error.  With terminal auto-show off, the message also names
+    `<leader>jt` to view the details.
+
 Keymaps (buffer-local)~
     These attach automatically in Julia buffers.
 
@@ -70,6 +112,7 @@ Keymaps (buffer-local)~
         <leader>jr    Alias for `<leader>jt`.
         <leader>jf    Focus the floating REPL window.
         <leader>jh    Hide the floating REPL without stopping it.
+        <leader>ja    Toggle REPL auto-show and report the new state.
 
         <leader>ee    Send the statement under the cursor (innermost
                       Tree-sitter node directly inside a file or body block).

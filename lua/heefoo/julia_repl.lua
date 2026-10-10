@@ -5,7 +5,7 @@ local marker = "heefoo_julia_repl"
 
 -- Terminal hosting, supplied by init.lua via M.register_provider().
 local provider = {
-	open = nil, -- open(layout, enter, root): start or reshow the project's hosted REPL
+	open = nil, -- open(layout, enter, root, hidden): start or reshow the project's hosted REPL
 	show = nil, -- show(root, enter): reshow the project's hosted REPL; nil if none
 	is_running = nil, -- is_running(root): the project's hosted REPL process is alive
 }
@@ -16,6 +16,13 @@ local log_state = {
 
 -- Sends issued before the buffer is connected: bufnr -> { root, items }.
 local pending = {}
+-- Serialize input + result queries across buffers sharing a project REPL.
+local deliveries = {}
+local result_ns = vim.api.nvim_create_namespace("heefoo_julia_result")
+local log_ns = vim.api.nvim_create_namespace("heefoo_julia_log_result")
+local regions = {}
+local hud = {}
+local log_generation = 0
 
 -- Seconds to wait for a REPL server to accept connections (Julia startup).
 local CONNECT_TIMEOUT_MS = 60000
@@ -47,7 +54,7 @@ local function ensure_log_buffer()
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
 		"# Julia Eval Log",
 		"",
-		"Sent code is recorded here for quick review.",
+		"Sent code and results are recorded here for quick review.",
 	})
 	log_state.buf = buf
 	return buf
@@ -111,6 +118,165 @@ local function append_log_entry(kind, text)
 	end
 	table.insert(lines, "```")
 	vim.api.nvim_buf_set_lines(buf, -1, -1, false, lines)
+	return {
+		mark = vim.api.nvim_buf_set_extmark(buf, log_ns, vim.api.nvim_buf_line_count(buf) - 1, 0, {}),
+		generation = log_generation,
+	}
+end
+
+local function append_log_result(entry, result)
+	if not entry or entry.generation ~= log_generation then
+		return
+	end
+	local buf = ensure_log_buffer()
+	local pos = vim.api.nvim_buf_get_extmark_by_id(buf, log_ns, entry.mark, {})
+	if #pos == 0 then
+		return
+	end
+	local lines = { "", "```text" }
+	local text = result.text == "" and "nothing" or result.text
+	for index, line in ipairs(vim.split(text, "\n", { plain = true })) do
+		table.insert(lines, (index == 1 and (result.is_error and "!! " or "=> ") or "") .. line)
+	end
+	table.insert(lines, "```")
+	vim.api.nvim_buf_set_lines(buf, pos[1] + 1, pos[1] + 1, false, lines)
+	vim.api.nvim_buf_del_extmark(buf, log_ns, entry.mark)
+end
+
+local function hide_hud()
+	if hud.win and vim.api.nvim_win_is_valid(hud.win) then
+		vim.api.nvim_win_close(hud.win, true)
+	end
+	hud.win = nil
+	hud.source_win = nil
+end
+
+-- Truncate by display cells, without cutting a UTF-8 character.
+local function truncate(text, width)
+	if vim.fn.strdisplaywidth(text) <= width then
+		return text
+	end
+	local low, high = 0, math.min(vim.fn.strchars(text), width)
+	while low < high do
+		local mid = math.ceil((low + high) / 2)
+		if vim.fn.strdisplaywidth(vim.fn.strcharpart(text, 0, mid)) <= width - 1 then
+			low = mid
+		else
+			high = mid - 1
+		end
+	end
+	return vim.fn.strcharpart(text, 0, low) .. "…"
+end
+
+local function show_hud(item, result)
+	hide_hud()
+	if vim.g.heefoo_julia_hud == false or not item.hud_allowed
+		or vim.api.nvim_get_current_win() ~= item.source_win
+		or vim.api.nvim_get_current_buf() ~= item.bufnr then
+		return
+	end
+	local max_width = math.min(80, vim.o.columns - 4)
+	local max_height = math.min(12, vim.o.lines - vim.o.cmdheight - 4)
+	if max_width < 4 or max_height < 1 then
+		return
+	end
+	local lines = vim.split(result.text, "\n", { plain = true })
+	lines[1] = (result.is_error and "!! " or "=> ") .. lines[1]
+	if #lines > max_height then
+		lines = vim.list_slice(lines, 1, max_height)
+		lines[max_height] = "…"
+	end
+	local width = 1
+	for index, line in ipairs(lines) do
+		lines[index] = truncate(line, max_width)
+		width = math.max(width, vim.fn.strdisplaywidth(lines[index]))
+	end
+	if not hud.buf or not vim.api.nvim_buf_is_valid(hud.buf) then
+		hud.buf = vim.api.nvim_create_buf(false, true)
+		vim.bo[hud.buf].bufhidden = "hide"
+	end
+	vim.api.nvim_buf_set_lines(hud.buf, 0, -1, false, lines)
+	hud.win = vim.api.nvim_open_win(hud.buf, false, {
+		relative = "editor", anchor = "NE", row = 1, col = vim.o.columns - 1,
+		width = width, height = #lines, style = "minimal", border = "rounded",
+		focusable = false, zindex = 60,
+	})
+	hud.source_win = item.source_win
+	vim.wo[hud.win].wrap = false
+	vim.wo[hud.win].winhighlight = result.is_error and "Normal:ErrorMsg,FloatBorder:ErrorMsg"
+		or "Normal:NormalFloat,FloatBorder:FloatBorder"
+end
+
+local function invalidate_region(item)
+	item.valid = false
+	item.hud_allowed = false
+	if item.result_mark and vim.api.nvim_buf_is_valid(item.bufnr) then
+		vim.api.nvim_buf_del_extmark(item.bufnr, result_ns, item.result_mark)
+	end
+end
+
+local function track_region(bufnr, srow, erow)
+	if not regions[bufnr] then
+		regions[bufnr] = {}
+		vim.api.nvim_buf_attach(bufnr, false, {
+			on_lines = function(_, buf, _, first, last, new_last)
+				local kept = {}
+				for _, item in ipairs(regions[buf] or {}) do
+					if first <= item.erow and (last > item.srow or first == last and first >= item.srow) then
+						invalidate_region(item)
+					else
+						if last <= item.srow then
+							item.srow = item.srow + new_last - last
+							item.erow = item.erow + new_last - last
+						end
+						table.insert(kept, item)
+					end
+				end
+				regions[buf] = kept
+			end,
+			on_detach = function(_, buf)
+				for _, item in ipairs(regions[buf] or {}) do
+					invalidate_region(item)
+				end
+				regions[buf] = nil
+			end,
+		})
+	end
+	local kept = {}
+	for _, item in ipairs(regions[bufnr]) do
+		if srow <= item.erow and erow >= item.srow then
+			invalidate_region(item)
+		else
+			table.insert(kept, item)
+		end
+	end
+	local item = {
+		bufnr = bufnr, srow = srow, erow = erow, valid = true, hud_allowed = true,
+		source_win = vim.api.nvim_get_current_win(),
+	}
+	table.insert(kept, item)
+	regions[bufnr] = kept
+	hide_hud()
+	return item
+end
+
+local function display_result(item, result)
+	append_log_result(item.log, result)
+	if not item.valid or not vim.api.nvim_buf_is_valid(item.bufnr) or result.text == "" then
+		hide_hud()
+		return
+	end
+	if vim.g.heefoo_julia_inline ~= false then
+		local first_line = vim.split(result.text, "\n", { plain = true })[1]
+		item.result_mark = vim.api.nvim_buf_set_extmark(item.bufnr, result_ns, item.erow, 0, {
+			virt_text = { {
+				truncate((result.is_error and "!! " or "=> ") .. first_line, 80),
+				result.is_error and "ErrorMsg" or "Comment",
+			} },
+			virt_text_pos = "eol",
+		})
+	end
+	show_hud(item, result)
 end
 
 local function ensure_defaults()
@@ -122,6 +288,12 @@ local function ensure_defaults()
 	end
 	if vim.g.heefoo_julia_repl_in_buffer == nil then
 		vim.g.heefoo_julia_repl_in_buffer = false
+	end
+	if vim.g.heefoo_julia_hud == nil then
+		vim.g.heefoo_julia_hud = true
+	end
+	if vim.g.heefoo_julia_inline == nil then
+		vim.g.heefoo_julia_inline = true
 	end
 end
 
@@ -150,6 +322,40 @@ local function register_commands()
 			return { "on", "off" }
 		end,
 		desc = "Toggle showing the Julia REPL window on every send",
+	})
+
+	vim.api.nvim_create_user_command("JuliaReplHud", function(cmd)
+		local arg = string.lower(cmd.args)
+		if arg ~= "" and arg ~= "on" and arg ~= "off" then
+			vim.notify("Usage: :JuliaReplHud [on|off]", vim.log.levels.WARN)
+			return
+		end
+		vim.g.heefoo_julia_hud = arg == "on" or arg == "" and vim.g.heefoo_julia_hud == false
+		if not vim.g.heefoo_julia_hud then
+			hide_hud()
+		end
+		vim.notify("Julia result HUD " .. (vim.g.heefoo_julia_hud and "enabled" or "disabled"), vim.log.levels.INFO)
+	end, {
+		nargs = "?",
+		complete = function()
+			return { "on", "off" }
+		end,
+		desc = "Toggle the Julia result HUD",
+	})
+
+	vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave" }, {
+		group = vim.api.nvim_create_augroup("HeefooJuliaResults", { clear = true }),
+		callback = function(args)
+			local win = vim.api.nvim_get_current_win()
+			if hud.source_win == win then
+				hide_hud()
+			end
+			for _, item in ipairs(regions[args.buf] or {}) do
+				if item.source_win == win then
+					item.hud_allowed = false
+				end
+			end
+		end,
 	})
 
 	vim.api.nvim_create_user_command("JuliaReplLayout", function(cmd)
@@ -312,10 +518,12 @@ end
 
 function M.clear_log()
 	local buf = ensure_log_buffer()
+	log_generation = log_generation + 1
+	vim.api.nvim_buf_clear_namespace(buf, log_ns, 0, -1)
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
 		"# Julia Eval Log",
 		"",
-		"Sent code is recorded here for quick review.",
+		"Sent code and results are recorded here for quick review.",
 	})
 end
 
@@ -400,11 +608,76 @@ end
 -- Sending
 -- ---------------------------------------------------------------------------
 
-local function deliver(bufnr, text)
-	vim.api.nvim_buf_call(bufnr, function()
-		_G.julia_repl_send(text)
+-- REPLVim runs a connection's commands on one task. Keep the prior error alive
+-- there: reference identity cannot collide or be recycled like an objectid.
+local before_input = [[begin
+	task_local_storage(:heefoo_julia_previous_err, isdefined(Main, :err) ? Main.err : nothing)
+	nothing
+end]]
+local after_input = [[let current_err = isdefined(Main, :err) ? Main.err : nothing
+	fresh_error = current_err !== task_local_storage(:heefoo_julia_previous_err)
+	is_error = Base.active_repl.waserror || fresh_error
+	text = if fresh_error && current_err isa Base.ExceptionStack
+		sprint(showerror, current_err[end].exception, current_err[end].backtrace)
+	elseif is_error
+		"error (details in the REPL terminal)"
+	elseif Main.ans === nothing
+		""
+	else
+		sprint(show, MIME"text/plain"(), Main.ans)
+	end
+	Text(REPLVim.JSON3.write((text=text, is_error=is_error, retained=fresh_error)))
+end]]
+
+local function run_delivery(root)
+	local queue = deliveries[root]
+	local item = queue[1]
+	if not item then
+		deliveries[root] = nil
+		return
+	end
+	local repl = item.repl
+	local function finish(result)
+		if result.is_error and result.retained == false and not M.autoshow_enabled() then
+			result.text = result.text .. "; <leader>jt to view"
+		end
+		display_result(item, result)
+		M.scroll_repl_to_bottom()
+		table.remove(queue, 1)
+		run_delivery(root)
+	end
+	repl.eval(before_input, function(before)
+		repl.input(item.text, function(response)
+			if before.error or response.error then
+				finish({ text = before.error or response.error, is_error = true })
+				return
+			end
+			repl.eval(after_input, function(data)
+				if data.error then
+					finish({ text = "Result capture: " .. data.error, is_error = true })
+					return
+				end
+				local ok, result = pcall(vim.json.decode, data.ok)
+				if not ok then
+					finish({ text = "Result capture: " .. tostring(result), is_error = true })
+					return
+				end
+				finish(result)
+			end)
+		end)
 	end)
-	vim.defer_fn(M.scroll_repl_to_bottom, 60)
+end
+
+local function deliver(bufnr, item)
+	local root = M.project_root(bufnr)
+	item.repl = vim.b[bufnr].julia_repl
+	local queue = deliveries[root]
+	if queue then
+		table.insert(queue, item)
+	else
+		deliveries[root] = { item }
+		run_delivery(root)
+	end
 end
 
 local function flush_pending(bufnr)
@@ -413,21 +686,21 @@ local function flush_pending(bufnr)
 	if not entry or not vim.api.nvim_buf_is_valid(bufnr) then
 		return
 	end
-	for _, text in ipairs(entry.items) do
-		deliver(bufnr, text)
+	for _, item in ipairs(entry.items) do
+		deliver(bufnr, item)
 	end
 end
 
--- Queue text until bufnr's project REPL accepts connections. Starts the
--- nvim-hosted REPL (without taking focus) if none is running.
-local function wait_and_send(bufnr, text)
+-- Queue captured sends until bufnr's project REPL accepts connections. Starts
+-- the hosted REPL without focus, and without a window when auto-show is off.
+local function wait_and_send(bufnr, item)
 	local entry = pending[bufnr]
 	if entry then
-		table.insert(entry.items, text)
+		table.insert(entry.items, item)
 		return
 	end
 	local root = M.project_root(bufnr)
-	pending[bufnr] = { items = { text } }
+	pending[bufnr] = { items = { item } }
 	local started = false
 	local deadline = uv.now() + CONNECT_TIMEOUT_MS
 	local function attempt()
@@ -450,7 +723,7 @@ local function wait_and_send(bufnr, text)
 			if not started then
 				started = true
 				if not (provider.is_running and provider.is_running(root)) and provider.open then
-					provider.open(M.is_in_buffer() and "split" or M.preferred_layout(), false, root)
+					provider.open(M.is_in_buffer() and "split" or M.preferred_layout(), false, root, not M.autoshow_enabled())
 				end
 				vim.notify("Julia REPL starting; the code will be sent when it is ready.", vim.log.levels.INFO)
 			end
@@ -525,18 +798,20 @@ local function send_region(bufnr, srow, erow, kind, text)
 		vim.notify("Nothing to send.", vim.log.levels.WARN)
 		return
 	end
-	append_log_entry(kind, text)
+	local item = track_region(bufnr, srow, erow)
+	item.log = append_log_entry(kind, text)
 	local path, top = enclosing_module(bufnr, srow, erow)
 	if path then
 		text = in_module(text, path, top)
 	end
+	item.text = text
 	if is_connected(bufnr) then
 		if M.autoshow_enabled() and provider.show then
 			provider.show(M.project_root(bufnr), false)
 		end
-		deliver(bufnr, text)
+		deliver(bufnr, item)
 	else
-		wait_and_send(bufnr, text)
+		wait_and_send(bufnr, item)
 	end
 end
 

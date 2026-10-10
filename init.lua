@@ -818,9 +818,10 @@ local function julia_show_float(st, enter)
 end
 
 -- Start or reshow the REPL for root (default: current buffer's project).
--- enter=false (used by sends) never moves focus or enters terminal mode.
-local function julia_open_repl_terminal(layout, enter, root)
-	enter = enter ~= false
+-- enter=false never moves focus or enters terminal mode; hidden starts only
+-- the job/buffer, for sends with auto-show disabled.
+local function julia_open_repl_terminal(layout, enter, root, hidden)
+	enter = not hidden and enter ~= false
 	local mode = (layout or "float"):lower()
 	if mode == "hide" then
 		if julia_hide_float() then
@@ -835,10 +836,16 @@ local function julia_open_repl_terminal(layout, enter, root)
 		vim.notify("Unknown JuliaReplTerm layout '" .. mode .. "', defaulting to float.", vim.log.levels.WARN)
 		mode = "float"
 	end
+	if hidden then
+		mode = "float"
+	end
 
 	root = root or julia_repl.project_root(vim.api.nvim_get_current_buf())
 	local existing = julia_repls[root]
 	if julia_alive(existing) then
+		if hidden then
+			return
+		end
 		if existing.layout == "float" then
 			julia_show_float(existing, enter)
 		elseif enter and existing.win and vim.api.nvim_win_is_valid(existing.win) then
@@ -911,7 +918,7 @@ local function julia_open_repl_terminal(layout, enter, root)
 		julia_forget(root)
 		return
 	end
-	if mode == "float" then
+	if mode == "float" and not hidden then
 		julia_show_float(st, enter)
 	end
 	if enter then
@@ -1573,6 +1580,7 @@ vim.api.nvim_create_autocmd("FileType", {
 			repl.ensure_visible({ enter = true, layout = "float" })
 		end, { buffer = buf, silent = true, noremap = true, desc = "Julia REPL: focus" })
 		vim.keymap.set("n", "<leader>jh", "<Cmd>JuliaReplTerm hide<CR>", { buffer = buf, silent = true, desc = "Julia REPL: hide" })
+		vim.keymap.set("n", "<leader>ja", "<Cmd>JuliaReplAutoShow<CR>", { buffer = buf, silent = true, desc = "Julia REPL: toggle auto-show" })
 
 		-- Eval: send code via VimREPL socket (all under <leader>e)
 		local function emap(mode, lhs, fn, desc)

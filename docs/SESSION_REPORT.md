@@ -189,3 +189,53 @@ Unresolved / next:
 - jj: split this task's six-file delta into new child change `mzuxzosv`, restoring parent `ozvsqsql` from baseline commit `e8a127865f24` (the working-copy commit at describe operation `18f109d0c47d`) while preserving descendant content. The parent retains its existing description; the child description is `Julia REPL: per-project hosted REPLs, ignore stale port files`.
 
 Signature: omp (JuliaReplMultiProject / GPT-6.1)
+
+## 2026-10-10 (Julia result HUD, inline results, and hidden startup)
+
+Objective: add Conjure-style results while keeping sends at the real REPL prompt, and allow a HUD-only workflow with the hosted REPL terminal hidden.
+
+Workspace/target: `~/.config/nvim/lua/heefoo/julia_repl.lua`, `init.lua`, `doc/heefoo-julia.txt`, `docs/SESSION_REPORT.md`. Created child change `tomyllvr` with `jj new` before editing, parent `mzuxzosv`. No vendored client, Julia server, Revise, plugin, or code-scoping changes.
+
+Spike (throwaway tmux REPL, Julia 1.13.1, Python newline-delimited JSON client):
+- `input("sleep(2); 41+1")` returned `{ok=""}` after 3.039 s including first-call compilation; the following `eval("ans")` returned `42`, matching the terminal. Input therefore completes after evaluation, not just insertion.
+- `err` is a `Base.ExceptionStack`; a success leaves it unchanged, and repeated `error("boom")` calls create different stack objects. Holding the prior object and comparing reference identity avoids objectid collisions/reuse and handles repeated errors without stale-error display.
+- Crucially, Julia skips rebinding `err` for trivial errors: parse errors and undefined names were visible in the terminal while `err` remained stale. `Base.active_repl.waserror` detected them. Approved behavior: show an honest `!! error (details in the REPL terminal)`; add `<leader>jt to view` when auto-show is off. No frontend hook or rerun of code.
+- `include_string(SpikeMod, "f() = 42")` updated `ans` to `f (generic function with 1 method)`, matching the REPL display.
+- `nothing` gave empty eval output; `99;` suppressed terminal output but still set `ans` to `99`. A 10×10 matrix returned the same 11-line text as the terminal; a 260-character string returned its full quoted representation.
+- A fixed query returning `Text(REPLVim.JSON3.write(...))` produced raw JSON text in the eval response, without Julia string-representation quoting.
+
+Changes:
+- Each captured send keeps its source region/window and log anchor through startup queues. Per-project delivery queues serialize the connection's fixed pre-query, unchanged `input(code, callback)`, and fixed post-query of `ans`/`err`. The pre-query holds `err` in the REPLVim executor task's task-local storage, without creating Main bindings or changing `ans`.
+- Results are appended directly below their own logged code block as fenced text; extmark anchors preserve pairing when several sends are queued. Full output is retained. Clearing the log invalidates pending log entries.
+- A non-focusable top-right HUD shows `=>` values / `!!` errors, with ErrorMsg highlighting, at most 80 columns × 12 lines and ellipsis truncation. Source CursorMoved/InsertEnter/BufLeave hides it and prevents a pending evaluation from restoring it after movement.
+- Namespace `heefoo_julia_result` holds end-of-line annotations on the last sent line. Overlapping sends or edits anywhere in the sent region invalidate them, including results still pending. Edits before a region shift its tracked coordinates.
+- `vim.g.heefoo_julia_hud` and `vim.g.heefoo_julia_inline` default true; `:JuliaReplHud [on|off]` controls the HUD. `nothing` is omitted from HUD/inline and recorded as `=> nothing` in the log; semicolon-suppressed values are captured.
+- Extended the hosted-terminal provider with `hidden`: auto-show off starts the job and retained terminal buffer without opening a window, even on the first send. `<leader>jt` / `:JuliaReplTerm` still shows the history on demand. Buffer-local `<leader>ja` calls `:JuliaReplAutoShow` to toggle and notify; existing `j{c,t,s,r,f,h}` controls remain distinct.
+- Help documents the capture semantics, limits, lifecycle, toggles, hidden-start workflow, `nothing`/semicolon behavior, and Julia's discarded-error-text limitation.
+
+Verification (real nvim UI in uniquely named detached tmux, actual Space-leader keys, RPC inspection):
+- Fixture `/tmp/julia-hud-ui-1010-9ae7` was a valid named/uuid/version Demo package, instantiated before nvim. Launched `nvim -n --listen ... --cmd 'let g:heefoo_julia_repl_autoshow = v:false' .../send.jl`; checked `tmux has-session` before every key send.
+- First queued `<leader>el` on `x = 40 + 2`, with no REPL running and auto-show off: 8 RPC observations over 2.52 s all had source window 1000, mode `n`, and zero REPL windows. One hidden terminal retained `julia> x = 40 + 2` and `42`. HUD window 1005 was non-focusable and contained `=> 42`; namespace annotation was on row 0 with `=> 42`; the code's log block was immediately followed by fenced `=> 42`.
+- `<leader>jt` then showed terminal window 1008 in mode `t`, retaining the first send/history. Hiding it and `<leader>ja` enabled auto-show; resending `x = 40 + 2` reshown the REPL float while the HUD/inline still showed `=> 42`, with source window 1000/mode `n` unchanged.
+- `<leader>el` on `error("boom")`: HUD first line `!! boom`, six lines including stacktrace, ErrorMsg Normal/border highlight; row 1 inline was `!! boom`/ErrorMsg; its log included the error/stacktrace. Following `x + 1` showed `=> 43` in HUD and row 2 inline, not the stale error. Both stayed in source window 1000/mode `n`.
+- After actual `using Demo`, `<leader>ee` inside `module Demo` on `hello() = 42` produced `=> hello (generic function with 1 method)` in the HUD/inline. The terminal showed the unchanged `include_string(...)` wrapper and matching method result.
+- `sleep(2); 1+1`: at 0.710 s there was no HUD/result for that line; `=> 2` appeared after 2.186 s in HUD and row 7 inline. Before/after state was source window 1000/mode `n`.
+- Cursor movement removed the result HUD. Entering Insert mode hid it; editing the evaluated line removed its inline mark. Leaving Insert mode via C-c restored mode `n`. Moving during a slow evaluation prevented a late HUD, while its inline result still appeared; editing during a slow evaluation prevented both stale displays.
+- `:JuliaReplHud off`, then a fresh send, left no result HUD while row 2 still acquired `=> 43`. The inline global disabled new inline results independently while HUD/log still received `=> 222`.
+- With auto-show off, parse/undefined-name errors showed `!! error (details in the REPL terminal); <leader>jt to view` with no REPL windows; a following success recovered `=> 43`. `<leader>ja` was observed flipping false→true→false in mode `n`. RPC map inspection showed all seven `j{a,c,t,s,r,f,h}` mappings buffer-local and distinct.
+- Extra cases: `99;` showed `=> 99`; `nothing` had no HUD/inline and log `=> nothing`. A 260-character result truncated HUD/inline to 80 display cells with ellipsis while log retained 265 characters including prefix/quotes. A 40×25 matrix capped the HUD at 80×12 with final `…`, while its log kept 41 result lines.
+- Rapid `sleep(2);111` then `222` sends retained distinct inline `=> 111` / `=> 222` and paired log blocks; latest HUD was `=> 222`. Clearing the log during a pending send left only the log header while HUD/inline still received its result.
+- `nvim --headless -n <fixture>/send.jl -c 'qa!'` exited 0 with no output/errors.
+- Cleanup: typed `exit()` in the test terminal, observed its buffer removed and source mode `n` restored; port file disappeared and pid 1881325 was dead. Quit test nvim, confirmed both UI/spike tmux sessions absent, and removed the complete `/tmp` fixture directory. No swap files (`-n`) or user sessions were touched.
+
+Negative memory:
+- Do not use err/objectid alone on Julia 1.13: trivial exceptions are deliberately not saved in err. The `waserror` flag plus retained-reference check is necessary.
+- First error rendering can include Julia compilation latency; await the target annotation rather than sampling after a fixed short sleep. Distinguish the result HUD (editor-relative, NE anchor, non-focusable) from JETLS/Noice notification floats.
+- A rapid tmux Escape followed by more keys can still leave the editor in Insert mode while escape decoding/completion settles; C-c plus an RPC mode check made edit tests deterministic.
+- During repeated editing, julia-vim's unrelated `LaTeXtoUnicode#Init` InsertEnter handler emitted E716/E121 about missing `rhs`. Result invalidation still worked; this handler was not modified.
+
+Unresolved / next:
+- No failed result-display or hidden-start acceptance items. Julia-discarded trivial-error details must be viewed in the terminal, as documented and approved.
+- The LaTeXtoUnicode InsertEnter errors are outside this change's scope. Restart existing nvim instances to load the new Lua module/provider/keymap; run the documented helptags command to index the new help tag.
+
+Signature: omp (JuliaReplHud / GPT-6.1)

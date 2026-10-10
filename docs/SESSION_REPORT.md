@@ -103,3 +103,24 @@ Unresolved / next actions:
 - Running nvim instances must be restarted to pick up the new maps (`:source` does not re-fire FileType).
 
 Signature: omp (claude-opus-5-5)
+
+## 2026-10-10 (Julia REPL setup review)
+
+Objective: evaluate the Julia REPL/eval setup for pain points (investigation only; no code changed).
+
+Method: a real nvim UI in tmux driven by `tmux send-keys`, plus headless nvim and a raw TCP client against throwaway REPLVim servers (ports 2395-2398); the user's 2345 REPL was not touched.
+
+Confirmed pain points (ranked):
+1. A fixed port collides. `~/.julia/repl_vim.jl` always serves 2345; a second REPL's `@async serve()` fails silently (no log line), and lazy connect then sends that project's code to the other REPL.
+2. Sending while the float is hidden leaves INSERT mode in the source buffer: `JuliaReplTerm float` reshow runs `startinsert`, then `send_with` returns to the origin window.
+3. The first send with no REPL running is lost (`unable to connect`, the server is not up yet), and focus jumps into the new terminal in INSERT mode.
+4. Sends evaluate in `Main`. `ee` on `hello` inside `module Demo` gives `isdefined(Main,:hello)=true`, `Demo` undefined. Revise 3.17.2 is in `@v1.13`, but no `startup.jl` loads it.
+5. `ee` on a docstring sends only the string literal, not the documented definition.
+6. Dead or no-op code: `provider`/`register_provider` (never called with opts), `reopen_existing_repl`, `maybe_show_float`, unused `origin_pos`/`repl_win`. `:JuliaReplAutoShow` has no effect because `send_with` always calls `ensure_visible`.
+7. With the plugin vendored, the `<leader>e` global-map cleanup (BufEnter/VimEnter autocmds) could be replaced by deleting the two `nmap/xmap <leader>e` lines in the vendored `plugin/julia-repl.vim`.
+
+Negative memory: headless nvim + terminal job stalls the terminal's output after `sleep()` and hangs when `vim.wait` returns. That is a harness artifact; the real UI and raw TCP client queue sends while the REPL is busy correctly.
+
+Next actions (pending user choice): per-project port (serve on port 0, write `.replvim-port`) to fix 1; drop `startinsert` on send-triggered reshow (2); retry connect until ready, keep focus (3); Revise + `using <Pkg>` workflow or eval in the file's module (4).
+
+Signature: omp (claude-opus-5-5)

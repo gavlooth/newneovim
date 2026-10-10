@@ -277,13 +277,22 @@ require("blink.cmp").setup({
 		["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
 		["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
 	},
+	cmdline = {
+		-- Accept a selected candidate without executing it; Enter again runs it.
+		-- With no selection, preserve normal command-line Enter behavior.
+		keymap = { preset = "cmdline", ["<CR>"] = { "accept", "fallback" } },
+	},
 	appearance = { nerd_font_variant = "mono" },
 	completion = {
 		documentation = { auto_show = true },
 		list = { selection = { preselect = true, auto_insert = false } },
 	},
 	signature = { enabled = true },
-	sources = { default = { "lsp", "path", "snippets", "buffer" } },
+	sources = {
+		default = { "lsp", "path", "snippets", "buffer" },
+		-- Show local candidates while JETLS (or another slow LSP) is computing.
+		providers = { lsp = { async = true } },
+	},
 	fuzzy = { implementation = "prefer_rust_with_warning" },
 })
 
@@ -1554,13 +1563,17 @@ vim.api.nvim_create_user_command("HeefooTheme", apply_heefoo_palette, { desc = "
 -- -------------------------------------------------------------------------
 -- Julia: Keybindings
 -- -------------------------------------------------------------------------
-vim.g.latex_to_unicode_auto = 1
--- LaTeX <Tab> substitution only in Insert mode: julia-vim's buffer-local
--- command-line <Tab> map would shadow blink.cmp's cmdline completion.
-vim.g.latex_to_unicode_tab = "insert"
+-- julia-vim's Tab/auto modes replace blink's Lua maps, and restoring those
+-- callbacks fails because maparg() has no "rhs". Its supported language keymap
+-- converts \alpha to α as you type without taking over Tab or Enter.
+vim.g.latex_to_unicode_auto = 0
+vim.g.latex_to_unicode_tab = "off"
+vim.g.latex_to_unicode_keymap = 1
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "julia",
 	callback = function()
+		-- Keep manual LaTeX completion available with julia-vim's Tab map off.
+		vim.bo.completefunc = "LaTeXtoUnicode#completefunc"
 		vim.keymap.set("i", "<C-Tab>", "<C-x><C-u>", { buffer = true })
 	end,
 })

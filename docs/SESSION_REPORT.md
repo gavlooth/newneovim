@@ -124,3 +124,32 @@ Negative memory: headless nvim + terminal job stalls the terminal's output after
 Next actions (pending user choice): per-project port (serve on port 0, write `.replvim-port`) to fix 1; drop `startinsert` on send-triggered reshow (2); retry connect until ready, keep focus (3); Revise + `using <Pkg>` workflow or eval in the file's module (4).
 
 Signature: omp (claude-opus-5-5)
+
+## 2026-10-10 (Julia REPL bug fixes)
+
+Objective: fix review bugs 1-4 (port collision, hidden-float INSERT, lost first send, Main-scoped module sends). The user chose "both" (Revise + module-aware sends) for bug 4.
+
+Workspace/target: `lua/heefoo/julia_repl.lua` (send/connect pipeline rewritten), `init.lua` (REPL launcher), `doc/heefoo-julia.txt`, `~/.julia/repl_vim.jl`, new `~/.julia/config/startup.jl`, `~/.gitignore`.
+
+Changes:
+- Port: `repl_vim.jl` uses `listenany(localhost, 2345)` and writes `<active project dir or pwd>/.replvim-port` (removed at exit, only if still ours). nvim reads `.replvim-port`, then `g:heefoo_julia_repl_port`; the implicit 2345 fallback is removed. `.replvim-port` is in the global `~/.gitignore`.
+- Sends capture text at keypress (`send_region`, `getregion` for visual, Tree-sitter ranges) and deliver via `julia_repl_send` in `nvim_buf_call`. If not connected: queue, TCP-probe the resolved port every 250 ms (60 s), start the nvim-hosted REPL with `enter=false` if none is running, then connect and flush.
+- `julia_open_repl_terminal(layout, enter)`: no focus/`startinsert` when `enter=false`; `jobstart(..., {term=true})` inside `nvim_buf_call`; split uses `botright 15new` (before, it could turn the source buffer into the terminal). Provider (`open`/`show`/`is_running`) registered from init.lua; dead provider code removed. `:JuliaReplAutoShow` now gates the reshow on send.
+- Module scope: rows strictly inside `module X` are sent as `include_string(isdefined(Main,:X) ? X : (@warn ...; Main), "<escaped>")`; `\`, `"`, `$` are escaped. `startup.jl` loads Revise when interactive.
+
+Verification (real nvim UI in tmux, default REPL command, user's REPL holding 2345):
+- First `el` with no REPL: focus stayed NORMAL in `Demo.jl` for the whole startup (3 runs). Code arrived (`2`). Port file `127.0.0.1:2346`.
+- Hidden float + `el`: NORMAL in `Demo.jl`, code delivered.
+- After `using Demo`: `(isdefined(Main,:Revise), Demo.hello("x"))` = `(true, "Hello, x")`. Edit to `Hi` + `ee` gives `("Hi, x", false)`, so Demo updated and Main is untouched. `ef` and visual `ee` were sent wrapped. Without `using Demo`, the warning plus Main fallback works.
+
+Negative memory:
+- The readiness TCP probe registers as a REPLVim client (an extra "REPL client connected" log line); it is harmless (0% CPU).
+- A test package with top-level code after `end` fails to precompile.
+- Killing a test nvim with a modified buffer leaves a swap file whose prompt eats keystrokes; use `nvim -n` in tests.
+- One early run showed INSERT `[No Name]` after startup; it did not reproduce in 3 runs plus a WinEnter/ModeChanged trace.
+
+Unresolved / next:
+- The user's pre-existing REPL on 2345 has no `.replvim-port`; restart it (or set `g:heefoo_julia_repl_port`).
+- Review items 5 (docstring `ee`) and 7 (delete the vendored global `<leader>e` maps instead of the autocmd cleanup) are not done.
+
+Signature: omp (claude-opus-5-5)

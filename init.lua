@@ -682,7 +682,6 @@ vim.g.suda_smart_edit = 1
 vim.cmd([[cabbrev w!! SudaWrite]])
 
 -- Julia REPL (julia-repl-vim + custom terminal wrapper)
-local uv = vim.uv
 local julia_float_defaults = {
 	width_ratio = 0.42,
 	height_ratio = 0.55,
@@ -735,59 +734,12 @@ local julia_float_repl = {
 	job = nil,
 	cwd = nil,
 }
+local julia_split_job
 
-local function julia_find_project_root(start_path)
-	local path = start_path
-	if not path or path == "" then
-		path = vim.api.nvim_buf_get_name(0)
-	end
-	if path == "" then
-		path = uv.cwd() or vim.fn.getcwd()
-	end
-	if vim.fn.filereadable(path) == 1 then
-		path = vim.fs.dirname(path)
-	end
-	local markers = vim.fs.find({ "Project.toml", ".git" }, { upward = true, path = path, limit = 1 })
-	local root = markers[1]
-	if not root then
-		return path
-	end
-	if vim.fs.basename(root) == ".git" then
-		return vim.fs.dirname(root)
-	end
-	return vim.fs.dirname(root)
-end
-
--- REPLVim.serve() listens on 2345 unless a project writes host:port to
--- .replvim-port (or vim.g.heefoo_julia_repl_port overrides it).
-local function julia_resolve_port(root)
-	local file = io.open(root .. "/.replvim-port", "r")
-	if file then
-		local line = file:read("*l") or ""
-		file:close()
-		local port = line:match(":(%d+)")
-		if port then
-			return tonumber(port)
-		end
-	end
-	return tonumber(vim.g.heefoo_julia_repl_port) or 2345
-end
-
-local function julia_connect_here(target_root)
-	if vim.fn.exists(":JuliaREPLConnect") ~= 2 then
-		vim.notify("julia-repl-vim is not loaded; cannot connect to Julia REPL.", vim.log.levels.ERROR)
-		return
-	end
-	local port = julia_resolve_port(julia_find_project_root(target_root))
-	vim.cmd("JuliaREPLConnect " .. port)
-end
-
-vim.api.nvim_create_user_command("JuliaREPLConnectHere", function(cmd)
-	local arg_root = cmd.args ~= "" and cmd.args or nil
-	julia_connect_here(arg_root)
+vim.api.nvim_create_user_command("JuliaREPLConnectHere", function()
+	julia_repl.connect(vim.api.nvim_get_current_buf())
 end, {
-	nargs = "?",
-	desc = "Connect julia-repl-vim to the nearest project REPL",
+	desc = "Connect julia-repl-vim to the current project's REPL",
 })
 
 local function julia_resolve_repl_cmd(root)
@@ -877,7 +829,10 @@ local function julia_float_state_alive()
 	return julia_float_repl.buf ~= nil and julia_float_repl.job ~= nil
 end
 
-local function julia_open_repl_terminal(layout)
+-- enter=false (used by sends) opens/reshows without moving focus or
+-- entering terminal mode.
+local function julia_open_repl_terminal(layout, enter)
+	enter = enter ~= false
 	local mode = (layout or "float"):lower()
 	if mode == "hide" then
 		if julia_hide_float_window() then
@@ -893,7 +848,7 @@ local function julia_open_repl_terminal(layout)
 		mode = "float"
 	end
 
-	local root = julia_find_project_root()
+	local root = julia_repl.project_root(vim.api.nvim_get_current_buf())
 	local repl_cmd, cmd_err = julia_resolve_repl_cmd(root)
 	if not repl_cmd then
 		vim.notify(cmd_err or "Julia REPL command is unavailable.", vim.log.levels.ERROR)
@@ -901,9 +856,10 @@ local function julia_open_repl_terminal(layout)
 	end
 
 	if mode == "float" and julia_float_state_alive() then
-		local win = julia_ensure_float_window(true)
-		if win then
-			vim.cmd("startinsert")
+		if julia_ensure_float_window(enter) then
+			if enter then
+				vim.cmd("startinsert")
+			end
 			return
 		end
 		julia_reset_float_state()
@@ -942,7 +898,7 @@ local function julia_open_repl_terminal(layout)
 
 	if mode == "split" then
 		julia_repl.set_in_buffer(true)
-		vim.cmd("botright 15split")
+		vim.cmd("botright 15new")
 		win = vim.api.nvim_get_current_win()
 		buf = vim.api.nvim_get_current_buf()
 		julia_repl.mark_window(win)
@@ -952,7 +908,7 @@ local function julia_open_repl_terminal(layout)
 		julia_float_repl.buf = buf
 		julia_float_repl.cwd = root
 		vim.api.nvim_set_option_value("bufhidden", "hide", { buf = buf })
-		win = julia_ensure_float_window(true)
+		win = julia_ensure_float_window(enter)
 		if not win then
 			julia_reset_float_state()
 			vim.notify("Unable to create Julia REPL floating window.", vim.log.levels.ERROR)
@@ -968,9 +924,11 @@ local function julia_open_repl_terminal(layout)
 		end, { buffer = buf, silent = true, desc = "Hide Julia REPL float" })
 	end
 
-	local job = vim.fn.termopen(repl_cmd, term_opts)
+	local job = vim.api.nvim_buf_call(buf, function()
+		return vim.fn.jobstart(repl_cmd, vim.tbl_extend("force", term_opts, { term = true }))
+	end)
 	if job <= 0 then
-		vim.notify("Failed to start Julia REPL (termopen returned " .. tostring(job) .. ").", vim.log.levels.ERROR)
+		vim.notify("Failed to start Julia REPL (jobstart returned " .. tostring(job) .. ").", vim.log.levels.ERROR)
 		if mode == "float" then
 			julia_reset_float_state()
 		end
@@ -979,13 +937,34 @@ local function julia_open_repl_terminal(layout)
 
 	if mode == "float" then
 		julia_float_repl.job = job
+	else
+		julia_split_job = job
 	end
-	vim.cmd("startinsert")
 	if win and vim.api.nvim_win_is_valid(win) then
 		julia_repl.mark_window(win)
 	end
+	if enter then
+		vim.cmd("startinsert")
+	elseif mode == "split" then
+		vim.cmd("wincmd p")
+	end
 	vim.notify("Julia REPL started in " .. root, vim.log.levels.INFO)
 end
+
+julia_repl.register_provider({
+	open = julia_open_repl_terminal,
+	show = function(enter)
+		if julia_float_state_alive() then
+			julia_ensure_float_window(enter)
+		end
+	end,
+	is_running = function()
+		if julia_float_state_alive() then
+			return true
+		end
+		return julia_split_job ~= nil and vim.fn.jobwait({ julia_split_job }, 0)[1] == -1
+	end,
+})
 
 vim.api.nvim_create_user_command("JuliaReplTerm", function(cmd)
 	julia_open_repl_terminal(cmd.args ~= "" and cmd.args or "float")
@@ -1619,7 +1598,7 @@ vim.api.nvim_create_autocmd("FileType", {
 		local buf = args.buf
 		local repl = require("heefoo.julia_repl")
 
-		vim.keymap.set("n", "<leader>jc", julia_connect_here, { buffer = buf, silent = true, desc = "Julia REPL: connect" })
+		vim.keymap.set("n", "<leader>jc", "<Cmd>JuliaREPLConnectHere<CR>", { buffer = buf, silent = true, desc = "Julia REPL: connect" })
 		vim.keymap.set("n", "<leader>jt", "<Cmd>JuliaReplTerm float<CR>", { buffer = buf, silent = true, desc = "Julia REPL: open float" })
 		vim.keymap.set("n", "<leader>js", "<Cmd>JuliaReplTerm split<CR>", { buffer = buf, silent = true, desc = "Julia REPL: open split" })
 		vim.keymap.set("n", "<leader>jr", "<Cmd>JuliaReplTerm float<CR>", { buffer = buf, silent = true, desc = "Julia REPL: open" })

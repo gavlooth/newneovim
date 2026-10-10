@@ -10,16 +10,17 @@ Commands~
                                                 *:JuliaREPLConnectHere*
     :JuliaREPLConnectHere
         Runs `:JuliaREPLConnect <port>` for the current buffer.  The port is
-        read from `.replvim-port` (host:port) in the git/Project.toml root if
-        present, else `vim.g.heefoo_julia_repl_port`, else 2345 (the
-        `REPLVim.serve()` default).  Every eval key connects lazily on its
-        first send, so this is only needed to reconnect manually.
+        read from `.replvim-port` (host:port) in the git/Project.toml root,
+        else `vim.g.heefoo_julia_repl_port`.  There is no fixed default:
+        `~/.julia/repl_vim.jl` serves on the first free port from 2345 and
+        writes `<project>/.replvim-port` (removed on exit), so each project
+        reaches its own REPL.  Sends connect on their own; use this only to
+        reconnect manually.
 
                                                 *:JuliaReplTerm*
    :JuliaReplTerm [float|split|hide]
        Opens a terminal running your configured Julia command in the detected
-       project root (prefers project.nvim's root, falling back to the nearest
-       Project.toml/.git).  By default that command is
+       project root (nearest Project.toml/.git).  By default that command is
        `julia -i --project=. -L ~/.julia/repl_vim.jl`, but you can override it
        via `vim.g.heefoo_julia_repl_cmd` (string/argv/function) before this
        config loads.  The default layout is a rounded floating window; pass
@@ -34,6 +35,23 @@ Commands~
        This is a lightweight eval history, closer to Conjure's log workflow,
        and it is useful when you want to review what you sent without jumping
        back through the terminal REPL scrollback.
+
+                                                *:JuliaReplAutoShow*
+   :JuliaReplAutoShow [on|off]
+       When on (default), each send reshows a hidden REPL float without
+       taking focus.
+
+Sending~
+    Every `<leader>e*` key captures its code when pressed.  If the buffer's
+    project has no reachable REPL yet, the REPL is started in the background
+    (focus stays in your file) and the queued code is sent once it accepts
+    connections (60 s timeout).
+
+    Code inside `module X ... end` is evaluated in `X` via
+    `include_string(X, ...)`, falling back to `Main` with a warning when `X`
+    is not loaded.  `~/.julia/config/startup.jl` loads Revise, so the usual
+    package workflow is: `using X` once, save files for Revise to pick up,
+    and use `<leader>ee`/`ef` for unsaved experiments inside the module.
 
 Keymaps (buffer-local)~
     These attach automatically in Julia buffers.
@@ -63,10 +81,10 @@ Keymaps (buffer-local)~
     filetypes but intentionally skip Julia.
 
 Typical workflow~
-    1. `<leader>jt` (or `:JuliaReplTerm split`) to start Julia in the project
-       root; the default command already loads `~/.julia/repl_vim.jl` so the
-       REPLVim server spins up automatically.
-    2. Any `<leader>e*` key connects on first send; `<leader>jc` reconnects.
+    1. Press any `<leader>e*` key: the project REPL starts (or `<leader>jt`
+       to start and focus it yourself) and the code is sent when it is ready.
+    2. For packages, run `using <Package>` once; sends from inside the
+       module then update it in place.
     3. Use `<leader>ee`, `<leader>er`, `<leader>ef`, ... to send code.
     4. Use `:JuliaReplLog` to review the eval history in a scratch buffer.
 

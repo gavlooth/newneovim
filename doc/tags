@@ -1,4 +1,5 @@
 :JuliaREPLConnectHere	heefoo-julia.txt	/*:JuliaREPLConnectHere*
+:JuliaReplAutoShow	heefoo-julia.txt	/*:JuliaReplAutoShow*
 :JuliaReplLog	heefoo-julia.txt	/*:JuliaReplLog*
 :JuliaReplTerm	heefoo-julia.txt	/*:JuliaReplTerm*
 heefoo-julia	heefoo-julia.txt	/*heefoo-julia*

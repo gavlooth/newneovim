@@ -725,6 +725,9 @@ local function julia_float_window_config(name)
 	}
 end
 
+-- Keep the REPL terminal float hidden on sends; results show in the HUD.
+-- <leader>jt opens it, <leader>ja toggles auto-show for the session.
+vim.g.heefoo_julia_repl_autoshow = false
 local julia_repl = require("heefoo.julia_repl")
 julia_repl.setup()
 

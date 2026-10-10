@@ -10,12 +10,15 @@ Commands~
                                                 *:JuliaREPLConnectHere*
     :JuliaREPLConnectHere
         Runs `:JuliaREPLConnect <port>` for the current buffer.  The port is
-        read from `.replvim-port` (host:port) in the git/Project.toml root,
-        else `vim.g.heefoo_julia_repl_port`.  There is no fixed default:
+        read from `.replvim-port` (`127.0.0.1:<port> <pid>`) in the
+        git/Project.toml root.  If that pid is missing, malformed, or dead,
+        the stale file is ignored; its port may now belong to another
+        project's REPL.  The fallback is
+        `vim.g.heefoo_julia_repl_port`.  There is no fixed default:
         `~/.julia/repl_vim.jl` serves on the first free port from 2345 and
-        writes `<project>/.replvim-port` (removed on exit), so each project
-        reaches its own REPL.  Sends connect on their own; use this only to
-        reconnect manually.
+        writes `<project>/.replvim-port`, removed on normal exit (only if the
+        file still belongs to that REPL).  Sends connect on their own; use
+        this only to reconnect manually.
 
                                                 *:JuliaReplTerm*
    :JuliaReplTerm [float|split|hide]
@@ -23,11 +26,16 @@ Commands~
        project root (nearest Project.toml/.git).  By default that command is
        `julia -i --project=. -L ~/.julia/repl_vim.jl`, but you can override it
        via `vim.g.heefoo_julia_repl_cmd` (string/argv/function) before this
-       config loads.  The default layout is a rounded floating window; pass
-       `split` for a 15-line botright split.  Use `hide` (or `<leader>jh`) to
-       close the floating window without killing the REPL—run `:JuliaReplTerm`
-       again to bring it back.  Inside the float press `q`, `<Esc>` (after
-       <C-\><C-n>), or `<M-q>` directly from terminal mode to hide it.
+       config loads.  One hosted REPL is kept per project root; opening or
+       sending from another project starts or reshows that project's REPL.
+       The default layout is a rounded floating window titled
+       `Julia REPL: <project name>`.  Only one project's float is visible at
+       a time; switching floats does not stop the hidden REPLs.  Pass `split`
+       for a 15-line botright split.  Use `hide` (or `<leader>jh`) to close
+       the floating window without killing the REPL—run `:JuliaReplTerm`
+       again from that project's source buffer to bring it back and focus
+       it.  Inside the float press `q`, `<Esc>` (after <C-\><C-n>), or `<M-q>`
+       directly from terminal mode to hide it.
 
                                                 *:JuliaReplLog*
    :JuliaReplLog [show|hide|toggle|clear]
@@ -38,8 +46,8 @@ Commands~
 
                                                 *:JuliaReplAutoShow*
    :JuliaReplAutoShow [on|off]
-       When on (default), each send reshows a hidden REPL float without
-       taking focus.
+       When on (default), each send reshows that project's hidden REPL float
+       without taking focus or entering Insert mode in the source buffer.
 
 Sending~
     Every `<leader>e*` key captures its code when pressed.  If the buffer's

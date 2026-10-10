@@ -153,3 +153,39 @@ Unresolved / next:
 - Review items 5 (docstring `ee`) and 7 (delete the vendored global `<leader>e` maps instead of the autocmd cleanup) are not done.
 
 Signature: omp (claude-opus-5-5)
+
+## 2026-10-10 (Per-project hosted Julia REPLs and stale ports)
+
+Objective: finish and verify per-project hosted REPLs and dead-pid port-file detection without redesigning the Julia workflow.
+
+Workspace/target: `~/.config/nvim/init.lua`, `lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, `docs/SESSION_REPORT.md`, the vendored `pack/vendor/start/julia-repl-vim/` runtime, and `~/.julia/repl_vim.jl` (outside the nvim jj repository).
+
+Changes:
+- Retained the implemented root-keyed hosted REPL state and root-aware provider calls. Each project keeps its own terminal/job; only one float is visible, titled `Julia REPL: <project name>`.
+- Retained the implemented `127.0.0.1:<port> <pid>` port-file writer; `resolve_port` now rejects legacy pid-less files and malformed pids as stale, as well as dead pids, with `g:heefoo_julia_repl_port` as the only fallback. The Julia writer was already updated before this verification pass.
+- Real-UI testing found another per-project defect: after A/B/C connected, sending B's line reshown B's float but evaluated in C. The vendored plugin's socket channel was global. Localized the socket, response callbacks (request IDs are per connection), request data, and helper closures in `lua/julia-repl.lua:15-92`; this also makes close/help operate on their own connection.
+- Updated the vendoring README and provider signature comments. Documented per-project terminals, single visible float, project-name titles, pid-bearing port files, stale-file ignoring, normal-exit removal, and source-buffer focus on autoshow.
+- Regenerated help tags with `nvim --headless -c 'helptags ~/.config/nvim/doc' -c 'qa!'` (exit 0; no output).
+
+Verification (repeated after the socket fix):
+- Fixtures A/B/C were valid no-dependency packages under `/tmp/julia-repl-ui-SyADmJtz`, each instantiated with `Pkg.instantiate()` and a Manifest.toml. Used one real nvim in detached tmux session `julia-repl-ui-SyADmJtz`, started with `nvim -n --listen ... A/send.jl`; drove actual Space-leader keys and queried state through `--remote-expr`.
+- Headless Julia-file startup exited 0 without displayed errors. `:map <leader>e` listed buffer-local normal `ee/el/eb/er/ef/ei/ec/eo/ea/ek` and visual `ee`.
+- First sends in A then B produced two terminals. A's port file was `127.0.0.1:2345 1569612`; B's was `127.0.0.1:2346 1574552`. Their terminal output contained `UI_PROJECT_A_SYADMJTZ` and `UI_PROJECT_B_SYADMJTZ`, respectively, with neither marker in the other REPL.
+- Startup focus: 65 observations over approximately 26 seconds for each of A/B/C all reported mode `n` and that project's `send.jl` in source window 1000. The ModeChanged/BufEnter/WinEnter trace was empty during each startup.
+- C began with `127.0.0.1:2345 999999`, pointing at A's live port. `uv.kill(999999, 0) ~= 0` was true, `resolve_port(C) == nil` was true, and the global fallback was unset. C started its own terminal and rewrote its file to `127.0.0.1:2347 1578671`; only C printed `UI_PROJECT_C_SYADMJTZ`.
+- In B, `:JuliaReplTerm hide` left no REPL floats, mode `n`, buffer `B/send.jl`. Sending line 2 reshown exactly B's float (`Julia REPL: B`, window 1029), kept source window 1000 in mode `n`, and printed `UI_PROJECT_B_RESHOW_SYADMJTZ` only in B. No focus/mode trace events occurred. A's subsequent reshow/send likewise printed its marker only in A.
+- With A's float visible and B's source current in mode `n`, `<leader>jt` replaced A's float with B's single float, title `Julia REPL: B`, window 1035. Current buffer was B's terminal, current window 1035, mode `t`; all three REPL processes were still alive.
+- Typed `exit()` normally in B, C, then A. Each project's `.replvim-port` disappeared after its exit, its hosted terminal was removed, and focus returned to that project's source in mode `n`.
+- Quit nvim normally. `tmux has-session -t julia-repl-ui-SyADmJtz` reported no such session; removed the complete fixture directory (including the socket/probe). Confirmed the directory absent and all three test REPL pids dead. Both test runs used `-n`, so no swap files were created; no user tmux sessions/processes were killed.
+
+Negative memory:
+- INSERT `[No Name]` can be JETLS's Snacks selection prompt for an uninstantiated environment, not a REPL focus bug. Give fixtures name/uuid/version and instantiate them before opening nvim.
+- Count REPL floats, not all floating windows: the temporary Snacks notification for `Julia REPL hidden` is also an editor-relative float.
+- First sends alone do not prove multi-project socket isolation: revisit an earlier connected buffer after another project's connection is established.
+- Keep vendored connection channels and callback registries local; per-buffer connection objects are insufficient when closures reference a shared global channel.
+
+Unresolved / next:
+- No unresolved acceptance failures. Restart existing nvim instances to load the hosted-state and vendored socket fixes.
+- jj: split this task's six-file delta into new child change `mzuxzosv`, restoring parent `ozvsqsql` from baseline commit `e8a127865f24` (the working-copy commit at describe operation `18f109d0c47d`) while preserving descendant content. The parent retains its existing description; the child description is `Julia REPL: per-project hosted REPLs, ignore stale port files`.
+
+Signature: omp (JuliaReplMultiProject / GPT-6.1)

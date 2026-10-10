@@ -728,13 +728,8 @@ end
 local julia_repl = require("heefoo.julia_repl")
 julia_repl.setup()
 
-local julia_float_repl = {
-	buf = nil,
-	win = nil,
-	job = nil,
-	cwd = nil,
-}
-local julia_split_job
+-- Hosted REPL terminals, one per project root: root -> { buf, win, job, layout }.
+local julia_repls = {}
 
 vim.api.nvim_create_user_command("JuliaREPLConnectHere", function()
 	julia_repl.connect(vim.api.nvim_get_current_buf())
@@ -768,201 +763,173 @@ local function julia_resolve_repl_cmd(root)
 	return { julia_bin, "-i", "--project=" .. root, "-L", vim.fn.expand("~/.julia/repl_vim.jl") }
 end
 
-local function julia_hide_float_window()
-	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		vim.api.nvim_win_close(julia_float_repl.win, true)
-		julia_float_repl.win = nil
-		vim.cmd("stopinsert")
-		return true
-	end
-	julia_float_repl.win = nil
-	return false
+local function julia_alive(st)
+	return st ~= nil
+		and st.buf ~= nil
+		and vim.api.nvim_buf_is_valid(st.buf)
+		and st.job ~= nil
+		and vim.fn.jobwait({ st.job }, 0)[1] == -1
 end
 
-local function julia_reset_float_state()
-	julia_hide_float_window()
-	if julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
-		pcall(vim.api.nvim_buf_delete, julia_float_repl.buf, { force = true })
-	end
-	julia_float_repl.buf = nil
-	julia_float_repl.job = nil
-	julia_float_repl.cwd = nil
-end
-
-local function julia_ensure_float_window(enter)
-	if not (julia_float_repl.buf and vim.api.nvim_buf_is_valid(julia_float_repl.buf)) then
-		return nil
-	end
-	local focus = enter ~= false
-	local config = julia_float_window_config("Julia REPL")
-	if julia_float_repl.win and vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		vim.api.nvim_win_set_config(julia_float_repl.win, config)
-		julia_repl.mark_window(julia_float_repl.win)
-		local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf)
-		if lines > 0 then
-			pcall(vim.api.nvim_win_set_cursor, julia_float_repl.win, { lines, 0 })
+-- Close the float of st, or of every project when st is nil.
+local function julia_hide_float(st)
+	local hid = false
+	for _, s in pairs(st and { st } or julia_repls) do
+		if s.layout == "float" and s.win and vim.api.nvim_win_is_valid(s.win) then
+			vim.api.nvim_win_close(s.win, true)
+			hid = true
 		end
-		if focus then
-			vim.api.nvim_set_current_win(julia_float_repl.win)
+		s.win = nil
+	end
+	return hid
+end
+
+local function julia_forget(root)
+	local st = julia_repls[root]
+	julia_repls[root] = nil
+	if st then
+		julia_hide_float(st)
+		if st.buf and vim.api.nvim_buf_is_valid(st.buf) then
+			pcall(vim.api.nvim_buf_delete, st.buf, { force = true })
 		end
-		return julia_float_repl.win
 	end
-	local win = vim.api.nvim_open_win(julia_float_repl.buf, focus, config)
-	vim.api.nvim_set_option_value("winblend", 8, { win = win })
-	julia_float_repl.win = win
-	julia_repl.mark_window(win)
-	local lines = vim.api.nvim_buf_line_count(julia_float_repl.buf)
-	if lines > 0 then
-		pcall(vim.api.nvim_win_set_cursor, win, { lines, 0 })
-	end
-	julia_repl.set_in_buffer(false)
-	return win
 end
 
-local function julia_float_state_alive()
-	if julia_float_repl.buf and not vim.api.nvim_buf_is_valid(julia_float_repl.buf) then
-		julia_float_repl.buf = nil
+-- Show st's float (only one project float is visible at a time).
+local function julia_show_float(st, enter)
+	local config = julia_float_window_config("Julia REPL: " .. vim.fs.basename(st.root))
+	if not (st.win and vim.api.nvim_win_is_valid(st.win)) then
+		for _, other in pairs(julia_repls) do
+			if other ~= st then
+				julia_hide_float(other)
+			end
+		end
+		st.win = vim.api.nvim_open_win(st.buf, false, config)
+		vim.api.nvim_set_option_value("winblend", 8, { win = st.win })
+	else
+		vim.api.nvim_win_set_config(st.win, config)
 	end
-	if julia_float_repl.win and not vim.api.nvim_win_is_valid(julia_float_repl.win) then
-		julia_float_repl.win = nil
+	julia_repl.mark_window(st.win)
+	pcall(vim.api.nvim_win_set_cursor, st.win, { math.max(1, vim.api.nvim_buf_line_count(st.buf)), 0 })
+	if enter then
+		vim.api.nvim_set_current_win(st.win)
 	end
-	return julia_float_repl.buf ~= nil and julia_float_repl.job ~= nil
+	return st.win
 end
 
--- enter=false (used by sends) opens/reshows without moving focus or
--- entering terminal mode.
-local function julia_open_repl_terminal(layout, enter)
+-- Start or reshow the REPL for root (default: current buffer's project).
+-- enter=false (used by sends) never moves focus or enters terminal mode.
+local function julia_open_repl_terminal(layout, enter, root)
 	enter = enter ~= false
 	local mode = (layout or "float"):lower()
 	if mode == "hide" then
-		if julia_hide_float_window() then
+		if julia_hide_float() then
+			vim.cmd("stopinsert")
 			vim.notify("Julia REPL hidden.", vim.log.levels.INFO)
 		else
 			vim.notify("No Julia REPL float to hide.", vim.log.levels.WARN)
 		end
 		return
 	end
-
 	if mode ~= "float" and mode ~= "split" then
 		vim.notify("Unknown JuliaReplTerm layout '" .. mode .. "', defaulting to float.", vim.log.levels.WARN)
 		mode = "float"
 	end
 
-	local root = julia_repl.project_root(vim.api.nvim_get_current_buf())
+	root = root or julia_repl.project_root(vim.api.nvim_get_current_buf())
+	local existing = julia_repls[root]
+	if julia_alive(existing) then
+		if existing.layout == "float" then
+			julia_show_float(existing, enter)
+		elseif enter and existing.win and vim.api.nvim_win_is_valid(existing.win) then
+			vim.api.nvim_set_current_win(existing.win)
+		end
+		if enter then
+			vim.cmd("startinsert")
+		end
+		return
+	end
+	julia_forget(root)
+
 	local repl_cmd, cmd_err = julia_resolve_repl_cmd(root)
 	if not repl_cmd then
 		vim.notify(cmd_err or "Julia REPL command is unavailable.", vim.log.levels.ERROR)
 		return
 	end
 
-	if mode == "float" and julia_float_state_alive() then
-		if julia_ensure_float_window(enter) then
-			if enter then
-				vim.cmd("startinsert")
-			end
-			return
-		end
-		julia_reset_float_state()
-	end
-
-	local buf, win
-	local term_opts = {
-		cwd = root,
-		on_exit = function(_, exit_code, _)
-			vim.schedule(function()
-				if exit_code ~= 0 then
-					vim.notify(
-						"Julia REPL exited with code " .. tostring(exit_code)
-							.. "\nCmd: " .. vim.inspect(repl_cmd)
-							.. "\nCwd: " .. root,
-						vim.log.levels.ERROR
-					)
-					-- Delay cleanup so the terminal output remains visible
-					vim.defer_fn(function()
-						if mode == "float" then
-							julia_reset_float_state()
-						else
-							julia_repl.set_in_buffer(false)
-						end
-					end, 5000)
-					return
-				end
-				if mode == "float" then
-					julia_reset_float_state()
-				else
-					julia_repl.set_in_buffer(false)
-				end
-			end)
-		end,
-	}
-
+	local st = { root = root, layout = mode }
 	if mode == "split" then
 		julia_repl.set_in_buffer(true)
+		local origin = vim.api.nvim_get_current_win()
 		vim.cmd("botright 15new")
-		win = vim.api.nvim_get_current_win()
-		buf = vim.api.nvim_get_current_buf()
-		julia_repl.mark_window(win)
+		st.win = vim.api.nvim_get_current_win()
+		st.buf = vim.api.nvim_get_current_buf()
+		julia_repl.mark_window(st.win)
+		if not enter then
+			vim.api.nvim_set_current_win(origin)
+		end
 	else
 		julia_repl.set_in_buffer(false)
-		buf = vim.api.nvim_create_buf(false, true)
-		julia_float_repl.buf = buf
-		julia_float_repl.cwd = root
-		vim.api.nvim_set_option_value("bufhidden", "hide", { buf = buf })
-		win = julia_ensure_float_window(enter)
-		if not win then
-			julia_reset_float_state()
-			vim.notify("Unable to create Julia REPL floating window.", vim.log.levels.ERROR)
-			return
+		st.buf = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_set_option_value("bufhidden", "hide", { buf = st.buf })
+		local function hide()
+			julia_hide_float(st)
+			vim.cmd("stopinsert")
 		end
-		local function hide_float()
-			julia_hide_float_window()
-		end
-		vim.keymap.set("n", "q", hide_float, { buffer = buf, nowait = true, silent = true })
-		vim.keymap.set("n", "<Esc>", hide_float, { buffer = buf, nowait = true, silent = true })
+		vim.keymap.set("n", "q", hide, { buffer = st.buf, nowait = true, silent = true })
+		vim.keymap.set("n", "<Esc>", hide, { buffer = st.buf, nowait = true, silent = true })
 		vim.keymap.set("t", "<M-q>", function()
-			vim.schedule(hide_float)
-		end, { buffer = buf, silent = true, desc = "Hide Julia REPL float" })
+			vim.schedule(hide)
+		end, { buffer = st.buf, silent = true, desc = "Hide Julia REPL float" })
 	end
+	julia_repls[root] = st
 
-	local job = vim.api.nvim_buf_call(buf, function()
-		return vim.fn.jobstart(repl_cmd, vim.tbl_extend("force", term_opts, { term = true }))
+	st.job = vim.api.nvim_buf_call(st.buf, function()
+		return vim.fn.jobstart(repl_cmd, {
+			term = true,
+			cwd = root,
+			on_exit = function(_, exit_code)
+				vim.schedule(function()
+					if exit_code ~= 0 then
+						vim.notify(
+							("Julia REPL exited with code %d\nCmd: %s\nCwd: %s"):format(exit_code, vim.inspect(repl_cmd), root),
+							vim.log.levels.ERROR
+						)
+					end
+					-- Keep a failed terminal visible briefly so its output can be read.
+					vim.defer_fn(function()
+						if julia_repls[root] == st then
+							julia_forget(root)
+						end
+					end, exit_code ~= 0 and 5000 or 0)
+				end)
+			end,
+		})
 	end)
-	if job <= 0 then
-		vim.notify("Failed to start Julia REPL (jobstart returned " .. tostring(job) .. ").", vim.log.levels.ERROR)
-		if mode == "float" then
-			julia_reset_float_state()
-		end
+	if st.job <= 0 then
+		vim.notify("Failed to start Julia REPL (jobstart returned " .. tostring(st.job) .. ").", vim.log.levels.ERROR)
+		julia_forget(root)
 		return
 	end
-
 	if mode == "float" then
-		julia_float_repl.job = job
-	else
-		julia_split_job = job
-	end
-	if win and vim.api.nvim_win_is_valid(win) then
-		julia_repl.mark_window(win)
+		julia_show_float(st, enter)
 	end
 	if enter then
 		vim.cmd("startinsert")
-	elseif mode == "split" then
-		vim.cmd("wincmd p")
 	end
 	vim.notify("Julia REPL started in " .. root, vim.log.levels.INFO)
 end
 
 julia_repl.register_provider({
 	open = julia_open_repl_terminal,
-	show = function(enter)
-		if julia_float_state_alive() then
-			julia_ensure_float_window(enter)
+	show = function(root, enter)
+		local st = julia_repls[root]
+		if julia_alive(st) and st.layout == "float" then
+			julia_show_float(st, enter)
 		end
 	end,
-	is_running = function()
-		if julia_float_state_alive() then
-			return true
-		end
-		return julia_split_job ~= nil and vim.fn.jobwait({ julia_split_job }, 0)[1] == -1
+	is_running = function(root)
+		return julia_alive(julia_repls[root])
 	end,
 })
 

@@ -1,4 +1,3 @@
-callbacks = {}
 function logerror(msg)
   vim.api.nvim_echo({{"julia-repl: "..msg, "ErrorMsg"}}, true, {})
 end
@@ -13,9 +12,10 @@ function connect(opts)
   local port = opts.port or 2345
   local buf = {}
   local id = 0
+  local callbacks = {}
 
   local on_response = function(response)
-    data = vim.fn.json_decode(response)
+    local data = vim.fn.json_decode(response)
     local callback = callbacks[data.id]
     if callback ~= nil then
       callbacks[data.id] = nil
@@ -27,7 +27,7 @@ function connect(opts)
 
   local repl
   local connstr = host..":"..port
-  ok, ch = pcall(vim.fn.sockconnect, "tcp", connstr, {
+  local ok, ch = pcall(vim.fn.sockconnect, "tcp", connstr, {
     on_data = function(ch, data, name)
       if #data == 1 and data[1] == '' then -- EOF
         logerror("REPL connection closed")
@@ -59,36 +59,36 @@ function connect(opts)
   end
   loginfo("connected to Julia REPL at "..connstr)
 
-  function complete(prefix, callback)
+  local function complete(prefix, callback)
     id = id + 1
-    data = {type="complete",id=id,full=prefix,partial=prefix}
+    local data = {type="complete",id=id,full=prefix,partial=prefix}
     callbacks[id] = callback
     vim.fn.chansend(ch, vim.fn.json_encode(data))
     vim.fn.chansend(ch, "\n")
   end
 
-  function eval(code, callback)
+  local function eval(code, callback)
     id = id + 1
-    data = {type="eval",id=id,code=code}
+    local data = {type="eval",id=id,code=code}
     callbacks[id] = callback
     vim.fn.chansend(ch, vim.fn.json_encode(data))
     vim.fn.chansend(ch, "\n")
   end
 
-  function input(code, callback)
+  local function input(code, callback)
     id = id + 1
-    data = {type="input",id=id,code=code}
+    local data = {type="input",id=id,code=code}
     callbacks[id] = callback
     vim.fn.chansend(ch, vim.fn.json_encode(data))
     vim.fn.chansend(ch, "\n")
   end
 
-  function help(symbol, callback)
+  local function help(symbol, callback)
     symbol = vim.fn.json_encode(symbol)
     eval("eval(REPL.helpmode("..symbol.."))", callback)
   end
 
-  function close()
+  local function close()
     vim.fn.chanclose(ch)
   end
 

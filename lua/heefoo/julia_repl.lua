@@ -5,9 +5,9 @@ local marker = "heefoo_julia_repl"
 
 -- Terminal hosting, supplied by init.lua via M.register_provider().
 local provider = {
-	open = nil, -- open(layout, enter): start or reshow the nvim-hosted REPL
-	show = nil, -- show(enter): reshow an existing nvim-hosted REPL; nil if none
-	is_running = nil, -- is_running(): an nvim-hosted REPL process is alive
+	open = nil, -- open(layout, enter, root): start or reshow the project's hosted REPL
+	show = nil, -- show(root, enter): reshow the project's hosted REPL; nil if none
+	is_running = nil, -- is_running(root): the project's hosted REPL process is alive
 }
 local log_state = {
 	buf = nil,
@@ -272,18 +272,16 @@ local function find_repl_win()
 	return nil
 end
 
--- Show (starting if needed) the nvim-hosted REPL window.
+-- Show (starting if needed) the current project's nvim-hosted REPL.
 function M.ensure_visible(opts)
 	opts = opts or {}
-	local win = find_repl_win()
-	if not (win and vim.api.nvim_win_is_valid(win)) and provider.open then
-		provider.open(opts.layout or (M.is_in_buffer() and "split" or M.preferred_layout()), opts.enter)
-		win = find_repl_win()
+	if provider.open then
+		provider.open(
+			opts.layout or (M.is_in_buffer() and "split" or M.preferred_layout()),
+			opts.enter,
+			M.project_root(vim.api.nvim_get_current_buf())
+		)
 	end
-	if win and vim.api.nvim_win_is_valid(win) and opts.enter then
-		vim.api.nvim_set_current_win(win)
-	end
-	return win
 end
 
 function M.scroll_repl_to_bottom()
@@ -336,8 +334,10 @@ function M.project_root(bufnr)
 	return found and vim.fs.dirname(found) or path
 end
 
--- ~/.julia/repl_vim.jl writes host:port to <project>/.replvim-port; otherwise
--- use vim.g.heefoo_julia_repl_port (for REPLs started some other way). No
+-- ~/.julia/repl_vim.jl writes "host:port pid" to <project>/.replvim-port; a
+-- missing, malformed, or dead pid makes the file stale and ignored, since
+-- its port may since belong to another process. Otherwise use
+-- vim.g.heefoo_julia_repl_port (for REPLs started some other way). No
 -- implicit default: a fixed port could reach another project's REPL.
 function M.resolve_port(root)
 	local file = io.open(root .. "/.replvim-port", "r")
@@ -345,7 +345,8 @@ function M.resolve_port(root)
 		local line = file:read("*l") or ""
 		file:close()
 		local port = tonumber(line:match(":(%d+)"))
-		if port then
+		local pid = tonumber(line:match("^%S+%s+(%d+)%s*$"))
+		if port and pid and uv.kill(pid, 0) == 0 then
 			return port
 		end
 	end
@@ -448,8 +449,8 @@ local function wait_and_send(bufnr, text)
 			end
 			if not started then
 				started = true
-				if not (provider.is_running and provider.is_running()) and provider.open then
-					provider.open(M.is_in_buffer() and "split" or M.preferred_layout(), false)
+				if not (provider.is_running and provider.is_running(root)) and provider.open then
+					provider.open(M.is_in_buffer() and "split" or M.preferred_layout(), false, root)
 				end
 				vim.notify("Julia REPL starting; the code will be sent when it is ready.", vim.log.levels.INFO)
 			end
@@ -531,7 +532,7 @@ local function send_region(bufnr, srow, erow, kind, text)
 	end
 	if is_connected(bufnr) then
 		if M.autoshow_enabled() and provider.show then
-			provider.show(false)
+			provider.show(M.project_root(bufnr), false)
 		end
 		deliver(bufnr, text)
 	else

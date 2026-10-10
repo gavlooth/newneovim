@@ -1545,6 +1545,9 @@ vim.api.nvim_create_user_command("HeefooTheme", apply_heefoo_palette, { desc = "
 -- Julia: Keybindings
 -- -------------------------------------------------------------------------
 vim.g.latex_to_unicode_auto = 1
+-- LaTeX <Tab> substitution only in Insert mode: julia-vim's buffer-local
+-- command-line <Tab> map would shadow blink.cmp's cmdline completion.
+vim.g.latex_to_unicode_tab = "insert"
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "julia",
 	callback = function()

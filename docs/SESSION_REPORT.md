@@ -286,3 +286,17 @@ Unresolved / next:
 - No failed acceptance items. Restart existing nvim instances to load the lifecycle fix.
 
 Signature: omp (JuliaHudVisibility / GPT-6.1)
+
+## 2026-10-10 (Julia buffers: command-line Tab completion)
+
+Objective: the user reported that command-line autocomplete and `<Tab>` don't work.
+
+Cause: in Julia buffers, julia-vim's LaTeX-to-Unicode installs a buffer-local `cnoremap <Tab> LaTeXtoUnicode#CmdTab` (`autoload/LaTeXtoUnicode.vim:558`). It shadows blink.cmp's global cmdline `<Tab>` (show/select), so no blink menu opened. `:set wild<Tab>` only got the builtin insert, and the noice cmdline gave no list. In non-Julia buffers it already worked.
+
+Change: `init.lua` sets `vim.g.latex_to_unicode_tab = "insert"`, which keeps LaTeX `<Tab>` (and `latex_to_unicode_auto`) in Insert mode and drops the command-line map.
+
+Verification (real nvim UI in tmux, Julia buffer): `verbose cmap <Tab>` shows only blink.cmp; `:set wild<Tab>` opened `blink-cmp-menu` and a second Tab moved `wildchar` → `wildcharm`; insert `\alpha<Tab>` → `α`; no errors in `:messages`.
+
+Unresolved: none for this. Trade-off: no LaTeX substitution on the `:`/`/` command line (`\alpha` stays literal there).
+
+Signature: omp (claude-opus-5-5)

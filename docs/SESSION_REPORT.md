@@ -80,7 +80,7 @@ Signature: omp (claude-opus-5-5)
 Objectives attempted:
 - Make the Julia send-to-REPL keys work, under the `<leader>e` prefix the user chose after trying `<leader>j` and `<leader>r`.
 
-Workspace/target: `~/.config/nvim/init.lua`, `lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, vim.pack checkout `julia-repl-vim/lua/julia-repl.lua`.
+Workspace/target: `~/.config/nvim/init.lua`, `lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, `pack/vendor/start/julia-repl-vim/`.
 
 Code/config changes made:
 - `send_selection`/`send_current_form`/`send_textobject` fed `<Plug>(REPLSendVisual-julia)`, which nothing defines, so they did nothing. Visual sends now use `<Esc>` + `:JuliaREPLSendRegion`.
@@ -98,7 +98,7 @@ Negative memory:
 - julia-vim does not expose an `aj` map that `maparg` can see, so the `vaj` fallback never ran either.
 
 Unresolved / next actions:
-- The julia-repl-vim patch is in the vim.pack checkout and `:PackUpdate` may revert it (git conflict or overwrite). Upstream it, or fork the repo and point `gh()` at the fork.
+- julia-repl-vim is now vendored at `pack/vendor/start/julia-repl-vim/` (upstream 49dc503 + `on_data` fix, documented in its README). It was removed from `vim.pack.add` and uninstalled with `vim.pack.del`, so `:PackUpdate` no longer touches it. Live test after the move (port 2398): runtime files resolve only to the vendored copy, `el`, visual `ee`, and `ee` inside `module` evaluated, and no errors. Upstream changes must now be merged by hand.
 - The connection is still per buffer, so each Julia buffer connects on its first send.
 - Running nvim instances must be restarted to pick up the new maps (`:source` does not re-fire FileType).
 

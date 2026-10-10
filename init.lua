@@ -190,7 +190,7 @@ vim.pack.add({
 
 	-- Julia
 	gh("JuliaEditorSupport/julia-vim"),
-	gh("andreypopp/julia-repl-vim"),
+	-- julia-repl-vim is vendored (patched) in pack/vendor/start/julia-repl-vim.
 
 	-- Undo tree
 	gh("simnalamburt/vim-mundo"),

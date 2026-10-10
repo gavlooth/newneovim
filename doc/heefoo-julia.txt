@@ -37,6 +37,17 @@ Commands~
        it.  Inside the float press `q`, `<Esc>` (after <C-\><C-n>), or `<M-q>`
        directly from terminal mode to hide it.
 
+       A non-zero exit keeps the dead terminal buffer and its crash output.
+       Its float appears even with auto-show off, without taking focus; an
+       existing split stays in place.  A notification reports the exit code
+       and restart keys, and the enabled HUD shows `!! Julia REPL crashed
+       (exit N)` with its usual dismissal/re-show lifecycle.
+       The dead float does not time out: hide it with `q`, `<Esc>`, or
+       `<leader>jh`.  The next `<leader>jt` / `:JuliaReplTerm` or send for
+       that project deletes the dead terminal and starts a fresh REPL.
+       Normal `exit()` (code 0) still closes/deletes the terminal immediately
+       and removes that REPL's `.replvim-port`.
+
                                                 *:JuliaReplLog*
    :JuliaReplLog [show|hide|toggle|clear]
        Opens a scratch buffer recording sent code and its result directly
@@ -50,9 +61,10 @@ Commands~
 
                                                 *:JuliaReplAutoShow*
    :JuliaReplAutoShow [on|off]
-       When off (default), sends never open a REPL window, including the first
-       send that starts its job.  The hidden terminal buffer keeps all input
-       and output; `<leader>jt` / `:JuliaReplTerm` shows it on demand.
+       When off (default), ordinary sends never open a REPL window, including
+       the first send that starts its job.  The hidden terminal buffer keeps
+       all input/output; `<leader>jt` / `:JuliaReplTerm` shows it on demand.
+       A crash always shows the dead float so its output is not silent.
        When on, each send reshows that project's hidden REPL float without
        taking focus or entering Insert mode in the source buffer.
        With no argument, toggles and reports the new state (`<leader>ja`).

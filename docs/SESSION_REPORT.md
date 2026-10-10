@@ -339,3 +339,42 @@ Unresolved / next:
 - No failed acceptance items. Restart existing nvim instances to load the module/keymaps; the current minimal HUD remains the default.
 
 Signature: omp (JuliaHudConjure / GPT-6.1)
+
+## 2026-10-11 (Keep hosted Julia crash output)
+
+Objective: retain a hosted Julia REPL's terminal after a non-zero exit, reveal hidden crash output without taking focus, and allow the next explicit open/send to restart it. Normal `exit()` cleanup and evaluation/capture remain unchanged.
+
+Workspace/target: `~/.config/nvim/init.lua`, `lua/heefoo/julia_repl.lua`, `doc/heefoo-julia.txt`, `docs/SESSION_REPORT.md`. Ran `jj new` before editing, creating child change `pnxpxtxz` of the described HUD change `rvqmlxtq`.
+
+Changes:
+- Removed the failed-terminal five-second deletion timer. The per-root state now records `dead=true` and `exit_code` on a non-zero exit; the terminal buffer stays valid. A callback from a replaced state cannot affect its replacement.
+- A crash reshows that project's float with `enter=false`, regardless of auto-show. A split is left unchanged. The error notification is `Julia REPL crashed (exit N); output kept. <leader>jt or the next send restarts it.`
+- The enabled HUD shows `!! Julia REPL crashed (exit N)` through the existing HUD rendering, error highlighting, dismissal, focus, and re-show lifecycle. A notice has no sent-code preview in log style.
+- Dead states are not running: the existing open path forgets/deletes their buffers before launching a replacement. The crash hook also retires the dead connection's delivery queue, because julia-repl-vim's socket EOF clears `b:julia_repl` but never completes outstanding input/capture callbacks; otherwise a later send would queue behind the aborted capture forever. Pending startup sends and ordinary send/capture/serialization code are unchanged.
+- Kept the zero-exit branch's immediate deferred cleanup; did not add crash-time port-file removal or change the Julia server.
+- Help documents crash visibility, retained output, hide/restart behavior, the HUD notice, the auto-show exception, and unchanged normal-exit cleanup.
+
+Verification (real UI, actual Space-leader keys, `--remote-expr` state inspection):
+- Used detached tmux session `julia-crash-kept-Crud521H`, 140x45, running `nvim -n --listen /tmp/julia-crash-kept-Crud521H/nvim.sock /tmp/julia-crash-kept-Crud521H/send.jl`. Checked `tmux has-session` before every key send. The fixture had a named/uuid/version Project.toml and `src/CrashKeptFixture.jl`; `Pkg.instantiate()` succeeded before nvim. Each REPL startup was allowed 24 seconds.
+- **Open float abort:** `<leader>jt` opened terminal buffer 2/window 1002, pid 965725. Typed `ccall(:abort, Cvoid, ())` in the terminal. The notification buffer contained the exact required message with exit 134, and HUD window 1006 contained `!! Julia REPL crashed (exit 134)`. After an additional ten-second idle wait, buffer 2 and float 1002 still existed; terminal text included `[965725] signal 6 (-6): Aborted`, `gsignal`, and `abort`. Current window remained 1002: no focus move.
+- **Hide/restart:** terminal-normal `q` hid that dead float, returned to source window 1000, and kept buffer 2. `<leader>jt` then started pid 970303 in buffer 8/window 1008; buffer 2 was gone and exactly one REPL terminal remained for the root.
+- **Hidden-send abort:** returned to source and used its actual `<leader>jh`; no REPL window was present, auto-show was false, and source buffer 1/window 1000 was current in Normal mode. `<leader>el` on fixture line 2 (`ccall(:abort, Cvoid, ())`) crashed pid 970303. After ten seconds, float 1012 showed retained terminal buffer 8 with `[970303] signal 6 (-6): Aborted`, and HUD 1013 showed the crash notice. Current window remained source 1000 in Normal mode.
+- **Next-send restart/result:** `<leader>el` on line 3 (`x = 1 + 1`) deleted dead buffer 8 and started pid 975961 in hidden terminal buffer 14. After startup, HUD 1018 displayed exactly `=> 2`, the source had inline `=> 2`, and only buffer 14 was a REPL terminal for the root. Focus remained source window 1000.
+- **Normal exit:** showed buffer 14 with `<leader>jt`, confirmed the port file existed, and typed `exit()`. At the 0.5-second inspection there were no terminal buffers or REPL floats, buffer 14 was invalid, `.replvim-port` was absent, and pid 975961 returned ESRCH. Cleanup did not wait five seconds.
+- **Split crash:** `<leader>js` started pid 982227 in terminal buffer 19/split window 1021. After direct `ccall(:abort, Cvoid, ())` and a ten-second idle wait, the same split and buffer remained, with no conversion to a float and unchanged current window 1021. State introspection reported `{dead=true, exit_code=134, layout="split", buf=19, win=1021}`. The notification and HUD contained the required crash texts.
+- **Log-style notice / Escape:** selected `:JuliaReplHud style log`, restarted the dead split with `<leader>jt`, and crashed pid 989252 in new float buffer 24. The HUD contained only `!! Julia REPL crashed (exit 134)`, without a blank code preview. Terminal-normal Escape hid the dead float, returned to source 1000, and kept buffer 24 valid.
+- **Headless load:** `nvim --headless -n /tmp/julia-crash-kept-Crud521H/send.jl -c 'qa!'` exited 0 with no output/errors.
+- **Helptags:** `nvim --headless -c 'helptags ~/.config/nvim/doc' -c 'qa!'` exited 0 with no output/errors; no new help tags were needed.
+
+Cleanup:
+- Restarted the final dead float, then sent `exit()` only to the final test-hosted REPL (pid 992470). No terminal buffers or port file remained. All six owned Julia pids (965725, 970303, 975961, 982227, 989252, 992470) returned ESRCH.
+- Quit test nvim with `qa!`; `tmux has-session` confirmed the named session absent. Removed the entire owned fixture directory/socket. No user sessions/processes were killed; `-n` avoided swap files.
+
+Negative memory:
+- The Julia Space-leader bindings are source-buffer-local, not terminal-buffer mappings. Return to the source before exercising `<leader>jh` / `<leader>el`; use terminal-normal `q` / Escape to hide from inside the float.
+- A process crash abandons the client's active delivery callback as well as its socket; retaining the terminal alone is insufficient for a later send to produce a result.
+
+Unresolved / next:
+- No failed acceptance items. Restart existing nvim instances to load the launcher/module changes.
+
+Signature: omp (JuliaCrashKeep / GPT-6.1)

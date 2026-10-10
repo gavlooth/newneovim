@@ -731,7 +731,7 @@ vim.g.heefoo_julia_repl_autoshow = false
 local julia_repl = require("heefoo.julia_repl")
 julia_repl.setup()
 
--- Hosted REPL terminals, one per project root: root -> { buf, win, job, layout }.
+-- Hosted REPL terminals, one per root: { root, buf, win, job, layout, dead, exit_code }.
 local julia_repls = {}
 
 vim.api.nvim_create_user_command("JuliaREPLConnectHere", function()
@@ -768,6 +768,7 @@ end
 
 local function julia_alive(st)
 	return st ~= nil
+		and not st.dead
 		and st.buf ~= nil
 		and vim.api.nvim_buf_is_valid(st.buf)
 		and st.job ~= nil
@@ -867,7 +868,7 @@ local function julia_open_repl_terminal(layout, enter, root, hidden)
 		return
 	end
 
-	local st = { root = root, layout = mode }
+	local st = { root = root, layout = mode, dead = false }
 	if mode == "split" then
 		julia_repl.set_in_buffer(true)
 		local origin = vim.api.nvim_get_current_win()
@@ -900,18 +901,27 @@ local function julia_open_repl_terminal(layout, enter, root, hidden)
 			cwd = root,
 			on_exit = function(_, exit_code)
 				vim.schedule(function()
+					if julia_repls[root] ~= st then
+						return
+					end
 					if exit_code ~= 0 then
+						st.dead = true
+						st.exit_code = exit_code
+						if st.layout == "float" and vim.api.nvim_buf_is_valid(st.buf) then
+							julia_show_float(st, false)
+						end
 						vim.notify(
-							("Julia REPL exited with code %d\nCmd: %s\nCwd: %s"):format(exit_code, vim.inspect(repl_cmd), root),
+							("Julia REPL crashed (exit %d); output kept. <leader>jt or the next send restarts it."):format(exit_code),
 							vim.log.levels.ERROR
 						)
+						julia_repl.on_crash(root, exit_code)
+					else
+						vim.defer_fn(function()
+							if julia_repls[root] == st then
+								julia_forget(root)
+							end
+						end, 0)
 					end
-					-- Keep a failed terminal visible briefly so its output can be read.
-					vim.defer_fn(function()
-						if julia_repls[root] == st then
-							julia_forget(root)
-						end
-					end, exit_code ~= 0 and 5000 or 0)
 				end)
 			end,
 		})

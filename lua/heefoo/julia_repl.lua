@@ -328,7 +328,7 @@ end
 
 local function hud_lines(entry, full)
 	local lines = {}
-	if vim.g.heefoo_julia_hud_style == "log" then
+	if vim.g.heefoo_julia_hud_style == "log" and entry.code ~= "" then
 		local code = vim.split(entry.code, "\n", { plain = true })
 		local count = full and #code or math.min(3, #code)
 		vim.list_extend(lines, vim.list_slice(code, 1, count))
@@ -408,6 +408,16 @@ local function show_hud(entry)
 	vim.wo[hud.win].wrap = false
 	vim.wo[hud.win].winhighlight = entry.result.is_error and "Normal:NormalFloat,FloatBorder:ErrorMsg"
 		or "Normal:NormalFloat,FloatBorder:FloatBorder"
+end
+
+function M.on_crash(root, exit_code)
+	-- EOF cannot finish the active capture; do not let it block future sends.
+	deliveries[root] = nil
+	last_result = {
+		code = "",
+		result = { text = ("Julia REPL crashed (exit %d)"):format(exit_code), is_error = true },
+	}
+	show_hud(last_result)
 end
 
 function M.reshow_result()

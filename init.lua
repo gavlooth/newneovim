@@ -278,9 +278,7 @@ require("blink.cmp").setup({
 		["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
 	},
 	cmdline = {
-		-- Accept a selected candidate without executing it; Enter again runs it.
-		-- With no selection, preserve normal command-line Enter behavior.
-		keymap = { preset = "cmdline", ["<CR>"] = { "accept", "fallback" } },
+		keymap = { preset = "cmdline" },
 	},
 	appearance = { nerd_font_variant = "mono" },
 	completion = {
@@ -413,6 +411,11 @@ require("lualine").setup()
 
 -- Noice
 require("noice").setup({
+	-- Keep Neovim's native bottom command line and completion UI. Noice's
+	-- messages UI implicitly enables its cmdline UI, so disable both.
+	cmdline = { enabled = false },
+	messages = { enabled = false },
+	popupmenu = { enabled = false },
 	lsp = {
 		override = {
 			["vim.lsp.util.convert_input_to_markdown_lines"] = true,
@@ -420,8 +423,6 @@ require("noice").setup({
 		},
 	},
 	presets = {
-		bottom_search = true,
-		command_palette = true,
 		long_message_to_split = true,
 	},
 })
@@ -643,6 +644,15 @@ require("conform").setup({
 		-- Explicit empty list: no external formatter, and no LSP fallback below.
 		c3 = {},
 	},
+	format_on_save = function(bufnr)
+		if vim.bo[bufnr].buftype ~= "" or vim.bo[bufnr].filetype == "c3" then
+			return nil
+		end
+		return {
+			lsp_format = "fallback",
+			timeout_ms = vim.bo[bufnr].filetype == "julia" and 8000 or 1500,
+		}
+	end,
 	formatters = {
 		-- JuliaFormatter Pkg app: julia -e 'import Pkg; Pkg.Apps.add("JuliaFormatter")'
 		-- --config-dir makes stdin formatting honour the project's .JuliaFormatter.toml.
@@ -660,27 +670,6 @@ require("conform").setup({
 			stdin = true,
 		},
 	},
-})
-
--- Format-on-save (single autocmd, no duplication)
-vim.api.nvim_create_autocmd("BufWritePre", {
-	callback = function(args)
-		local ft = vim.bo[args.buf].filetype
-		-- c3-lsp formatting is broken; leave C3 buffers untouched on save.
-		if ft == "c3" then
-			return
-		end
-		local timeout = 1500
-		if ft == "julia" then
-			timeout = 8000
-		end
-		local ok, conform = pcall(require, "conform")
-		if ok then
-			conform.format({ bufnr = args.buf, lsp_fallback = true, timeout_ms = timeout })
-		else
-			pcall(vim.lsp.buf.format, { async = false })
-		end
-	end,
 })
 
 -- Lint
@@ -1195,6 +1184,9 @@ end, { desc = "Buffers" })
 map("n", "<leader>fh", function()
 	Snacks.picker.help()
 end, { desc = "Help tags" })
+map("n", "<leader>fk", function()
+	Snacks.picker.keymaps()
+end, { desc = "Keymaps" })
 map("n", "<leader>fo", function()
 	Snacks.picker.recent()
 end, { desc = "Old files" })
@@ -1215,6 +1207,28 @@ map("n", "<leader>dk", function()
 end, { desc = "Search Zeal docs for word" })
 
 -- Memex notes (local workflow; <leader> is defined at the top of this file).
+require("memex").setup()
+vim.api.nvim_create_user_command("Notes", function()
+	require("memex").menu()
+end, { desc = "Open the notes menu" })
+vim.api.nvim_create_user_command("NotesSearch", function(opts)
+	require("memex").semantic_search(opts.args ~= "" and opts.args or nil)
+end, { nargs = "*", desc = "Find notes by meaning" })
+vim.api.nvim_create_user_command("NotesRelated", function()
+	require("memex").related_notes()
+end, { desc = "Find passages related to the current thought" })
+vim.api.nvim_create_user_command("NotesLinks", function()
+	require("memex").linked_notes()
+end, { desc = "Browse incoming and outgoing wiki-links" })
+vim.api.nvim_create_user_command("NotesIndex", function()
+	require("memex").index_notes()
+end, { desc = "Refresh the local note index" })
+vim.api.nvim_create_user_command("NotesStatus", function()
+	require("memex").index_status()
+end, { desc = "Show the local note index status" })
+map("n", "<leader>nm", function()
+	require("memex").menu()
+end, { desc = "Memex notes menu" })
 map("n", "<leader>nn", function()
 	require("memex").log()
 end, { desc = "Memex log" })
@@ -1227,6 +1241,12 @@ end, { desc = "Memex grep notes" })
 map("n", "<leader>nb", function()
 	require("memex").backlinks()
 end, { desc = "Memex backlinks" })
+map("n", "<leader>nf", function()
+	require("memex").find_notes()
+end, { desc = "Memex find note" })
+map("n", "<leader>no", function()
+	require("memex").follow_link()
+end, { desc = "Memex open wiki-link" })
 map("i", "<A-l>", function()
 	require("memex").link()
 end, { desc = "Memex insert link" })
@@ -1625,8 +1645,9 @@ vim.api.nvim_create_autocmd("FileType", {
 		local function emap(mode, lhs, fn, desc)
 			vim.keymap.set(mode, "<leader>e" .. lhs, fn, { buffer = buf, silent = true, noremap = true, desc = desc })
 		end
-		emap("n", "e", repl.send_current_form, "Julia eval: block under cursor")
+		emap("n", "e", repl.send_current_form, "Julia eval: expression under cursor")
 		emap("x", "e", repl.send_selection, "Julia eval: selection")
+		emap("n", "s", repl.send_current_statement, "Julia eval: whole statement")
 		emap("n", "l", repl.send_current_line, "Julia eval: line")
 		emap("n", "b", repl.send_buffer, "Julia eval: buffer")
 		emap("n", "r", repl.send_root_form, "Julia eval: root form")
@@ -1642,7 +1663,7 @@ vim.api.nvim_create_autocmd("FileType", {
 		eobj("i", "@function.inner", "Julia eval: function inner")
 		eobj("c", "@class.outer", "Julia eval: class/struct")
 		eobj("o", "@loop.outer", "Julia eval: loop")
-		eobj("a", "@parameter.outer", "Julia eval: argument")
+		eobj("a", "@parameter.inner", "Julia eval: argument")
 		eobj("k", "@block.outer", "Julia eval: block")
 	end,
 })

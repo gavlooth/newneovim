@@ -7,6 +7,18 @@ Overview~
     `init.lua` around the Julia tooling section.
 
 Commands~
+                                                *:JuliaReplModule*
+    :JuliaReplModule [auto|scratch|Main|Package.Submodule]
+        Show the evaluation module at the cursor, or set a buffer-local
+        override. Use this for included package files which have no module
+        declaration of their own. `auto` clears the override and uses enclosing
+        module declarations, or Main at file scope. In auto mode, source code
+    inside an unloaded module uses an isolated `X_scratch` module. `scratch`
+        forces that scratch module even if a module of the same name exists in
+        Main. A named override requires an already loaded module; an unloaded
+        target reports an error. `Main` evaluates at file scope. The override
+        is the exact target, not a parent module prefix.
+
                                                 *:JuliaREPLConnectHere*
     :JuliaREPLConnectHere
         Runs `:JuliaREPLConnect <port>` for the current buffer.  The port is
@@ -18,7 +30,7 @@ Commands~
         `~/.julia/repl_vim.jl` serves on the first free port from 2345 and
         writes `<project>/.replvim-port`, removed on normal exit (only if the
         file still belongs to that REPL).  Its `Main.HeefooReplServer` module
-        uses only Julia stdlibs (`Sockets`, `REPL`), so project dependencies
+        uses only Julia stdlibs (`Sockets`, `REPL`, `Logging`), so project dependencies
         cannot conflict with server packages.  Sends connect on their own;
         use this only to reconnect manually.
 
@@ -88,38 +100,69 @@ Sending~
     (focus stays in your file) and the queued code is sent once it accepts
     connections (60 s timeout).
 
-    Code inside `module X ... end` is evaluated in `X` via
-    `include_string(X, ...)`, falling back to `Main` with a warning when `X`
-    is not loaded.  `~/.julia/config/startup.jl` loads Revise, so the usual
-    package workflow is: `using X` once, save files for Revise to pick up,
-    and use `<leader>ee`/`ef` for unsaved experiments inside the module.
+    Code inside `module X ... end` is evaluated in X, and the REPL prompt is
+    activated in that same module. Before X is loaded, auto mode creates a
+    scratch `X_scratch` outside Main, so experiments do not block a later
+    `using X`. The prompt shows the scratch suffix.
+    If Main.X already exists from evaluating a whole module block, use
+    `:JuliaReplModule scratch` from inside it to work in the scratch copy.
+    `:JuliaReplModule auto` returns to normal module selection. For included
+    files without a module declaration, use `:JuliaReplModule X` after loading
+    X. `~/.julia/config/startup.jl` loads Revise, so the package workflow is:
+    `using X` once, save files for Revise, then send unsaved experiments with
+    `<leader>ee`/`ef`. Evaluating a whole `module X ... end` block in Main
+    creates a separate Main.X and can conflict with a later `using X`.
 
 Results~
     Sends run at the real REPL prompt via the stdlib server's `input` command;
     input first switches from pkg/help/shell mode to the Julia prompt.  No code
-    or module scoping is changed for capture.  Once evaluation has finished
+    is rerun for capture. The internal capture wrapper is submitted without
+    echoing it in the terminal or adding it to REPL history; ordinary commands
+    typed in the terminal remain visible. Source is evaluated with
+    `Base.include_string` and REPL soft scope, using the buffer filename and
+    original line offset.
+    Definitions, stacktraces, `@__FILE__`, and `@__LINE__` therefore refer to
+    the source buffer, including unsaved edits. Unnamed buffers use a synthetic
+    filename; save them before expecting file jumps to work. The log header
+    records the target module and source location for each send.
+    Once evaluation has finished
     and the input callback returns, a fixed `eval` query reads `ans` / `err`
     without rerunning the code or changing `ans`.  Sends to a project are
     serialized through capture, so fast or startup-queued sends cannot
     overwrite each other's result.
 
+    `~/.julia/repl_capture.jl` collects stdout, stderr, and ordinary console
+    logging (`@info`, `@warn`, `@error`) during editor evaluations. Output is
+    also forwarded to the terminal as it happens. When evaluation completes,
+    the HUD and log show that output followed by the value or exception.
+    Output-only evaluations show their output without a redundant `nothing`.
+    Silent evaluations show `=> nothing`, confirming that they completed.
+    Opening the terminal is not required for any of these HUD results.
+
+    Capture is loaded on demand into older running HeefooReplServer sessions.
+    Custom loggers retain their own destinations. Background-task output
+    emitted after the evaluation finishes, and commands typed directly into
+    the terminal, remain terminal output; the HUD is a completed editor-eval
+    result, not a live terminal mirror.
+
     The top-right, non-focusable HUD defaults to `=> result` or `!! error`,
     sized to at most 80 columns / 12 lines and then truncated.  Set
     `vim.g.heefoo_julia_hud_style = "log"` for code plus result, like Conjure's
-    log HUD, or "minimal" for the default result-only display.  Julia syntax
+    log HUD, or "minimal" for output and result without the sent code. Julia syntax
     highlighting applies in both styles; errors have a red ErrorMsg first
     result line and dimmed Comment stacktrace lines.
     When enabled, results appear in the current window even if you moved or
     switched buffers/windows while waiting for evaluation or REPL startup.
-    After it appears, the next cursor movement, InsertEnter, or BufLeave in
-    that window hides it.  CursorMoved without a changed cursor position does
-    not hide a newly opened HUD.  Normal HUD display never changes your window
-    or mode.
+    It stays visible while you move or type. Leaving that buffer or sending
+    another evaluation closes it; the next result replaces it. Set
+    `vim.g.heefoo_julia_hud_autohide = true` for the previous behavior of
+    dismissing it on cursor movement / InsertEnter. Normal HUD display never
+    changes your window or mode.
 
     `<leader>ep` re-shows whichever result arrived last, across all buffers
     and projects, without re-evaluating.  It uses the current style/window
-    and the same hide-on-movement lifecycle; HUD off still takes precedence.
-    An empty (`nothing`) result is still omitted.
+    and the same dismissal settings; HUD off still takes precedence.
+    Output-only and `nothing` results can also be re-shown.
 
     `<leader>jH` focuses a visible HUD and replaces its truncated content with
     the FULL result (and full code in log style).  Its window still has the
@@ -131,11 +174,11 @@ Results~
     to 80 columns, at the end of the last sent line.  Set
     `vim.g.heefoo_julia_inline = false` to disable new inline results.
     Sending an overlapping region or changing any of its lines clears the
-    annotation; editing while a result is pending prevents both a stale inline
-    annotation and a stale HUD.
+    annotation; editing while a result is pending prevents a stale inline
+    annotation. The completed result still appears in the HUD and log, tied
+    to the captured code that was actually evaluated.
 
-    `nothing` produces no HUD or inline annotation, but is recorded in the
-    log.  A trailing `;` still suppresses the terminal's display; `ans` is
+    A trailing `;` still suppresses the terminal's value display; `ans` is
     updated, so the HUD, inline annotation, and log show its value.
     Multi-line / long output is truncated only in the HUD and inline display.
 
@@ -174,9 +217,9 @@ Keymaps (buffer-local)~
     <leader>jL      Normal  Open/focus the log in a new tab.
     <leader>jH      Normal  Focus a visible HUD with the full result.
     <leader>ep      Normal  Re-show the last-arriving result HUD.
-    <leader>ee      Normal  Send the statement under the cursor (innermost
-                           Tree-sitter node inside a file/body block).
+    <leader>ee      Normal  Send the nearest expression under the cursor.
     <leader>ee      Visual  Send the selection.
+    <leader>es      Normal  Send the whole statement containing the cursor.
     <leader>el      Normal  Send the current line.
     <leader>eb      Normal  Send the whole buffer.
     <leader>er      Normal  Send the top-level form containing the cursor.
@@ -184,8 +227,16 @@ Keymaps (buffer-local)~
     <leader>ei      Normal  Send the function body (`@function.inner`).
     <leader>ec      Normal  Send the struct (`@class.outer`).
     <leader>eo      Normal  Send the loop (`@loop.outer`).
-    <leader>ea      Normal  Send the argument (`@parameter.outer`).
-    <leader>ek      Normal  Send the block (`@block.outer`).
+    <leader>ea      Normal  Send the argument without commas (`@parameter.inner`).
+    <leader>ek      Normal  Send the enclosing begin/let/quote block (`@block.outer`).
+
+    With the cursor on `map` in `result = maximum(map(abs, X); dims=2)`,
+    `<leader>ee` sends just `map(abs, X)`; `<leader>es` sends the entire
+    assignment. These work inside module/function/loop/block bodies too.
+    Use `<leader>ef`, `<leader>eo`, or `<leader>ek` to send an enclosing
+    function, loop, or begin/let/quote block explicitly. Textobject evaluation
+    keeps the cursor in place and does not look ahead to later objects.
+    There is no plain `<leader>e` mapping; it is the prefix for these keys.
 
     Each log key focuses its last line.  If a log window is already visible
     in the current tab, all three reuse it instead of creating a split/tab.

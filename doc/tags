@@ -2,9 +2,17 @@
 :JuliaReplAutoShow	heefoo-julia.txt	/*:JuliaReplAutoShow*
 :JuliaReplHud	heefoo-julia.txt	/*:JuliaReplHud*
 :JuliaReplLog	heefoo-julia.txt	/*:JuliaReplLog*
+:JuliaReplModule	heefoo-julia.txt	/*:JuliaReplModule*
 :JuliaReplTerm	heefoo-julia.txt	/*:JuliaReplTerm*
+:Notes	heefoo-memex.txt	/*:Notes*
+:NotesIndex	heefoo-memex.txt	/*:NotesIndex*
+:NotesLinks	heefoo-memex.txt	/*:NotesLinks*
+:NotesRelated	heefoo-memex.txt	/*:NotesRelated*
+:NotesSearch	heefoo-memex.txt	/*:NotesSearch*
+:NotesStatus	heefoo-memex.txt	/*:NotesStatus*
 heefoo-julia	heefoo-julia.txt	/*heefoo-julia*
 heefoo-julia.txt	heefoo-julia.txt	/*heefoo-julia.txt*
+heefoo-memex.txt	heefoo-memex.txt	/*heefoo-memex.txt*
 jabra	jabra.txt	/*jabra*
 jabra-buds	jabra.txt	/*jabra-buds*
 jabra-contents	jabra.txt	/*jabra-contents*
@@ -16,3 +24,7 @@ jabra-pairing	jabra.txt	/*jabra-pairing*
 jabra-power	jabra.txt	/*jabra-power*
 jabra-uc	jabra.txt	/*jabra-uc*
 jabra.txt	jabra.txt	/*jabra.txt*
+memex	heefoo-memex.txt	/*memex*
+memex-cli	heefoo-memex.txt	/*memex-cli*
+memex-config	heefoo-memex.txt	/*memex-config*
+memex-development	heefoo-memex.txt	/*memex-development*

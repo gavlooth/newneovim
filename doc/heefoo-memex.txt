@@ -1,0 +1,115 @@
+*heefoo-memex.txt*  Local notes, semantic search, and wiki-links
+
+ENTRY POINT                                                *memex* *:Notes*
+
+Use :Notes (or <Space>nm) to choose an action by name.
+
+The notebook remains ordinary Markdown. Monthly logs are capture files and
+ref/ contains optional reference notes. The local SQLite index can be rebuilt
+from the notebook. Embeddings run on this computer using a cached CPU model.
+
+SEARCH                                                    *:NotesSearch*
+
+:NotesSearch [description]
+    Search for a remembered idea. With no argument, prompts for a description.
+    Search considers descriptive headings and follows them to their passages,
+    alongside a direct search of every passage. Notes without useful headings
+    remain searchable. Results show passages with source paths and line numbers.
+    Enter opens the passage. CTRL-L in the result picker inserts a wiki-link
+    into the original note. You can also type in the result picker to narrow
+    its current results.
+
+:NotesRelated                                             *:NotesRelated*
+    Find passages related to the thought near the cursor. Includes unsaved
+    buffer text as query context. Suggestions can include other entries in the
+    same monthly log. Similarity is a suggestion, not an asserted relationship.
+
+:NotesLinks                                               *:NotesLinks*
+    Browse explicit incoming and outgoing [[wiki-links]] for the current note.
+    Link labels distinguish "linked from" and "links to".
+
+Plain text search remains available through <Space>ng; filenames through
+<Space>nf. <Space>no follows a wiki-link. <Space>nb finds backlinks.
+<Space>nn opens the monthly log; <Space>nr opens or creates a reference.
+Alt-L in Insert mode picks a note and inserts a wiki-link.
+
+Opening the monthly log after 30 minutes of no saved edits adds a Markdown
+separator and a time heading if today's entry has content:
+>
+    ---
+
+    ### 16:30 — Reading note -
+<
+You can remove or add separators yourself. Extend the time heading with a
+searchable hint, for example "### 16:30 — Reading note - dosage forms". The
+index uses the hint as a heading node connected to the following passages.
+Bare time headings and separators are not indexed as heading nodes.
+
+INDEX MAINTENANCE                             *:NotesIndex* *:NotesStatus*
+
+:NotesIndex
+    Refresh the local index asynchronously.
+
+:NotesStatus
+    Show index counts, location, and refresh information.
+
+Saved notes trigger a debounced background refresh. Searches refresh first,
+and the memex-index.timer user timer checks every 15 minutes for edits from
+other applications. Refreshes reuse embeddings for unchanged passages.
+An unavailable notebook or failed embedding leaves the last committed index
+intact. Current search requests report a refresh failure rather than presenting
+potentially stale results as current.
+
+The graph comes from explicit wiki-links. Semantic search supplies suggested
+connections; it does not extract or assert facts from prose.
+
+CONFIGURATION                                             *memex-config*
+
+~/.config/memex/config.json
+    notes_dir   Location of the existing Markdown notebook.
+    data_dir    Local directory for SQLite databases and locks.
+    cache_dir   Location of the downloaded embedding model.
+    model_name  FastEmbed model name.
+
+MEMEX_NOTES_DIR overrides the notebook location for the editor and CLI.
+The CLI --notes-dir argument takes precedence. Keep the index on local storage;
+the Markdown notebook may stay on the mounted Google Drive.
+
+Default installed model:
+    sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+
+The cached model runs offline. Passage splitting respects its tokenizer budget
+and retains source line numbers. A model change requires caching the new model
+before use and causes the index to rebuild its embeddings.
+
+COMMAND LINE                                              *memex-cli*
+>
+    memex-index status
+    memex-index index
+    memex-index search --query "the idea I am trying to remember"
+    memex-index related --file /path/to/note.md --line 20
+    memex-index links --file /path/to/note.md
+
+    systemctl --user status memex-index.timer
+    journalctl --user -u memex-index.service -n 30
+    systemctl --user disable --now memex-index.timer
+<
+Disabling the timer stops periodic refreshes. Neovim save/search refreshes are
+independent of the timer.
+
+IMPLEMENTATION AND TESTS                                   *memex-development*
+
+Lua integration: lua/memex.lua and lua/memex_index.lua
+Python backend: scripts/memex_index.py
+Pinned Python dependencies: scripts/memex-requirements.txt
+Python environment: ~/.local/share/memex/venv
+Launcher: ~/.local/bin/memex-index
+
+Tests use temporary notebooks:
+>
+    nvim --clean --headless -l ~/.config/nvim/tests/memex.lua
+    nvim --clean --headless -l ~/.config/nvim/tests/memex_index.lua
+    ~/.local/share/memex/venv/bin/python -m unittest discover \
+      -s ~/.config/nvim/tests -p 'test_memex_index.py'
+<
+ vim:tw=78:ts=8:ft=help:norl:

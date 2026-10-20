@@ -40,9 +40,19 @@ local function highlight_error(buf, ns, first, count)
 end
 
 local function result_lines(result)
-	local lines = vim.split(result.text == "" and "nothing" or result.text, "\n", { plain = true })
-	lines[1] = (result.is_error and "!! " or "=> ") .. lines[1]
-	return lines
+	local output = (result.output or "")
+		:gsub("\27%[[0-?]*[ -/]*[@-~]", "")
+		:gsub("\r\n", "\n")
+		:gsub("\r", "\n")
+		:gsub("\n$", "")
+	local lines = output ~= "" and vim.split(output, "\n", { plain = true }) or {}
+	local value_start = #lines
+	if result.text ~= "" or #lines == 0 then
+		local value = vim.split(result.text == "" and "nothing" or result.text, "\n", { plain = true })
+		value[1] = (result.is_error and "!! " or "=> ") .. value[1]
+		vim.list_extend(lines, value)
+	end
+	return lines, value_start
 end
 
 local function source_window(win)
@@ -106,7 +116,12 @@ function M.jump_stacktrace()
 		vim.notify("No Julia stacktrace location on this line.", vim.log.levels.INFO)
 		return
 	end
-	local path = location:match("^%S+%s+(.+)$") or location
+	-- Top-level include_string frames can omit the module. An absolute path
+	-- containing spaces must not lose its first word as if it were a module.
+	local path = location
+	if not location:match("^[/~.]") and not location:match("^%a:[/\\]") then
+		path = location:match("^%S+%s+(.+)$") or location
+	end
 	if path:match("^REPL%[%d+%]$") then
 		vim.notify("Julia REPL stack frames have no file to open.", vim.log.levels.INFO)
 		return
@@ -146,7 +161,9 @@ function M.jump_stacktrace()
 			open_file(vim.fs.joinpath(base, path:sub(3)))
 		end)
 	else
-		open_file(vim.fn.expand(path))
+		-- Julia shortens home paths with ~/; the rest is a literal filename,
+		-- not an expression containing Vim environment-variable expansions.
+		open_file(path:sub(1, 2) == "~/" and (uv.os_homedir() .. path:sub(2)) or path)
 	end
 end
 
@@ -169,10 +186,6 @@ local function trim_blank_edges(text)
 	text = text:gsub("^%s*\n", "")
 	text = text:gsub("\n%s*$", "")
 	return text
-end
-
-local function lines_to_text(lines)
-	return trim_blank_edges(table.concat(lines or {}, "\n"))
 end
 
 local function ensure_log_buffer()
@@ -279,12 +292,12 @@ local function append_log_result(entry, result)
 		return
 	end
 	local lines = { "", result.is_error and "**!! Error**" or "**=> Result**", "", "```julia" }
-	local output = vim.split(result.text == "" and "nothing" or result.text, "\n", { plain = true })
+	local output, value_start = result_lines(result)
 	vim.list_extend(lines, output)
 	table.insert(lines, "```")
 	vim.api.nvim_buf_set_lines(buf, pos[1] + 1, pos[1] + 1, false, lines)
 	if result.is_error then
-		highlight_error(buf, log_highlight_ns, pos[1] + 5, #output)
+		highlight_error(buf, log_highlight_ns, pos[1] + 5 + value_start, #output - value_start)
 	end
 	vim.api.nvim_buf_del_extmark(buf, log_ns, entry.mark)
 end
@@ -338,12 +351,13 @@ local function hud_lines(entry, full)
 		table.insert(lines, "")
 	end
 	local first = #lines
-	vim.list_extend(lines, result_lines(entry.result))
-	return lines, first
+	local result, value_start = result_lines(entry.result)
+	vim.list_extend(lines, result)
+	return lines, first, first + value_start
 end
 
 local function set_hud_content(entry, full, max_width, max_height)
-	local lines, first = hud_lines(entry, full)
+	local lines, first, value_start = hud_lines(entry, full)
 	if not full and #lines > max_height then
 		lines = vim.list_slice(lines, 1, max_height)
 		lines[max_height] = "…"
@@ -361,18 +375,22 @@ local function set_hud_content(entry, full, max_width, max_height)
 	local ok, parser = pcall(vim.treesitter.get_parser, hud.buf, "julia")
 	if ok and parser then
 		local ranges = {}
-		if first < #lines then
-			table.insert(ranges, { { first, 3, #lines - 1, #lines[#lines] } })
+		if value_start < #lines and #lines[value_start + 1] >= 3 then
+			table.insert(ranges, { { value_start, 3, #lines - 1, #lines[#lines] } })
 		end
 		if first > 0 then
 			local row = math.min(first - 1, #lines - 1)
 			table.insert(ranges, 1, { { 0, 0, row, first < #lines and 0 or #lines[row + 1] } })
 		end
-		parser:set_included_regions(ranges)
+		if #ranges > 0 then
+			parser:set_included_regions(ranges)
+			pcall(vim.treesitter.start, hud.buf, "julia")
+		else
+			vim.treesitter.stop(hud.buf)
+		end
 	end
-	pcall(vim.treesitter.start, hud.buf, "julia")
-	if entry.result.is_error and first < #lines then
-		highlight_error(hud.buf, hud_ns, first, #lines - first)
+	if entry.result.is_error and value_start < #lines then
+		highlight_error(hud.buf, hud_ns, value_start, #lines - value_start)
 	end
 	return width, math.min(max_height, #lines)
 end
@@ -421,7 +439,7 @@ function M.on_crash(root, exit_code)
 end
 
 function M.reshow_result()
-	if not last_result or last_result.result.text == "" then
+	if not last_result then
 		vim.notify("No Julia result to show.", vim.log.levels.INFO)
 		return
 	end
@@ -495,15 +513,11 @@ end
 local function display_result(item, result)
 	append_log_result(item.log, result)
 	last_result = { code = item.log and item.log.code or item.text, result = result }
-	if not item.valid or not vim.api.nvim_buf_is_valid(item.bufnr) or result.text == "" then
-		hide_hud()
-		return
-	end
-	if vim.g.heefoo_julia_inline ~= false then
-		local first_line = vim.split(result.text, "\n", { plain = true })[1]
+	if item.valid and vim.api.nvim_buf_is_valid(item.bufnr) and vim.g.heefoo_julia_inline ~= false then
+		local first_line = result_lines(result)[1]
 		item.result_mark = vim.api.nvim_buf_set_extmark(item.bufnr, result_ns, item.erow, 0, {
 			virt_text = { {
-				truncate((result.is_error and "!! " or "=> ") .. first_line, 80),
+				truncate(first_line, 80),
 				result.is_error and "ErrorMsg" or "Comment",
 			} },
 			virt_text_pos = "eol",
@@ -528,6 +542,9 @@ local function ensure_defaults()
 	if vim.g.heefoo_julia_hud_style == nil then
 		vim.g.heefoo_julia_hud_style = "minimal"
 	end
+	if vim.g.heefoo_julia_hud_autohide == nil then
+		vim.g.heefoo_julia_hud_autohide = false
+	end
 	if vim.g.heefoo_julia_inline == nil then
 		vim.g.heefoo_julia_inline = true
 	end
@@ -537,6 +554,15 @@ local function register_commands()
 	if commands_registered then
 		return
 	end
+	vim.api.nvim_create_user_command("JuliaReplModule", function(cmd)
+		M.set_module(cmd.args)
+	end, {
+		nargs = "?",
+		complete = function()
+			return { "auto", "scratch", "Main" }
+		end,
+		desc = "Show or set the Julia evaluation module for this buffer",
+	})
 	vim.api.nvim_create_user_command("JuliaReplAutoShow", function(cmd)
 		local arg = string.lower(cmd.args or "")
 		local desired
@@ -593,6 +619,9 @@ local function register_commands()
 		callback = function(args)
 			local win = vim.api.nvim_get_current_win()
 			if hud.focused or hud.source_win ~= win then
+				return
+			end
+			if args.event ~= "BufLeave" and not vim.g.heefoo_julia_hud_autohide then
 				return
 			end
 			if args.event == "CursorMoved" then
@@ -857,12 +886,27 @@ end
 -- Sending
 -- ---------------------------------------------------------------------------
 
+local function julia_string_literal(text)
+	return '"'
+		.. text:gsub("\\", "\\\\")
+			:gsub('"', '\\"')
+			:gsub("%$", "\\$")
+			:gsub("\n", "\\n")
+			:gsub("\r", "\\r")
+			:gsub("\t", "\\t")
+		.. '"'
+end
+
 -- The server runs a connection's commands on one task. Keep the prior error alive
 -- there: reference identity cannot collide or be recycled like an objectid.
-local before_input = [[begin
+local before_input = ([[begin
+	if !isdefined(HeefooReplServer, :capture_eval)
+		Base.include(HeefooReplServer, %s)
+	end
+	HeefooReplServer.captured_output[] = ""
 	task_local_storage(:heefoo_julia_previous_err, isdefined(Main, :err) ? Main.err : nothing)
 	nothing
-end]]
+end]]):format(julia_string_literal(vim.fn.expand("~/.julia/repl_capture.jl")))
 local after_input = [[let current_err = isdefined(Main, :err) ? Main.err : nothing
 	fresh_error = current_err !== task_local_storage(:heefoo_julia_previous_err)
 	is_error = Base.active_repl.waserror || fresh_error
@@ -875,7 +919,7 @@ local after_input = [[let current_err = isdefined(Main, :err) ? Main.err : nothi
 	else
 		sprint(show, MIME"text/plain"(), Main.ans)
 	end
-	Text(HeefooReplServer.json_encode(Dict("text" => text, "is_error" => is_error, "retained" => fresh_error)))
+	Text(HeefooReplServer.json_encode(Dict("text" => text, "is_error" => is_error, "retained" => fresh_error, "output" => HeefooReplServer.captured_output[])))
 end]]
 
 local function run_delivery(root)
@@ -896,6 +940,10 @@ local function run_delivery(root)
 		run_delivery(root)
 	end
 	repl.eval(before_input, function(before)
+		if before.error then
+			finish({ text = "Output capture setup: " .. before.error, is_error = true })
+			return
+		end
 		repl.input(item.text, function(response)
 			if before.error or response.error then
 				finish({ text = before.error or response.error, is_error = true })
@@ -1024,36 +1072,81 @@ local function enclosing_module(bufnr, srow, erow)
 	return table.concat(names, "."), names[1]
 end
 
-local function julia_string_literal(text)
-	return '"' .. text:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("%$", "\\$") .. '"'
+
+local function module_context(bufnr, srow, erow)
+	local override = vim.b[bufnr].heefoo_julia_module
+	local inferred = enclosing_module(bufnr, srow, erow)
+	if override == "scratch" then
+		return inferred or "Main", inferred and "scratch" or "exact"
+	end
+	if override then
+		return override, "exact"
+	end
+	return inferred or "Main", inferred and "auto" or "exact"
 end
 
--- Wrap code from inside `module X ... end` so it evaluates in X (falling back
--- to Main with a warning when X is not loaded).
-local function in_module(code, path, top)
-	return ('include_string(isdefined(Main, :%s) ? %s : (@warn("%s is not loaded (run `using %s`); evaluating in Main"); Main), %s)'):format(
-		top,
-		path,
-		top,
-		top,
-		julia_string_literal(code)
+function M.set_module(path)
+	local buf = vim.api.nvim_get_current_buf()
+	if vim.bo[buf].filetype ~= "julia" then
+		vim.notify("Set the Julia module from a Julia source buffer.", vim.log.levels.WARN)
+		return
+	end
+	if path == "auto" then
+		vim.b[buf].heefoo_julia_module = nil
+	elseif path == "scratch" then
+		vim.b[buf].heefoo_julia_module = "scratch"
+	elseif path ~= "" then
+		-- Accept dotted names (including Unicode), never arbitrary Julia code.
+		for _, part in ipairs(vim.split(path, ".", { plain = true })) do
+			if not part:match("^[%a_\128-\255][%w_!\128-\255]*$") then
+				vim.notify("Use a module path such as MyPackage.Submodule, Main, scratch, or auto.", vim.log.levels.WARN)
+				return
+			end
+		end
+		vim.b[buf].heefoo_julia_module = path
+	end
+	local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+	local current, mode = module_context(buf, row, row)
+	vim.notify(
+		"Julia module: "
+			.. current
+			.. " (" .. mode .. ")",
+		vim.log.levels.INFO
 	)
+end
+
+-- Preserve source locations and make the visible REPL use the same module as
+-- source evaluation. Unloaded inferred modules use an isolated scratch module.
+local function source_input(code, path, mode, filename, srow)
+	local input = ([[Main.HeefooReplServer.capture_eval() do
+let target = Main.HeefooReplServer.source_module(%s, %s)
+	Main.HeefooReplServer.REPL.activate(target)
+	Base.include_string(Main.HeefooReplServer.REPL.softscope, target, %s, %s)
+end
+end]]):format(
+		julia_string_literal(path),
+		julia_string_literal(mode),
+		julia_string_literal(string.rep("\n", srow) .. code),
+		julia_string_literal(filename)
+	)
+	return input .. (code:match(";%s*$") and ";" or "")
 end
 
 -- Send rows [srow, erow] (0-based) of bufnr, or explicit text from them.
 local function send_region(bufnr, srow, erow, kind, text)
-	text = trim_blank_edges(text or lines_to_text(vim.api.nvim_buf_get_lines(bufnr, srow, erow + 1, false)))
-	if text == "" then
+	text = text or table.concat(vim.api.nvim_buf_get_lines(bufnr, srow, erow + 1, false), "\n")
+	if vim.trim(text) == "" then
 		vim.notify("Nothing to send.", vim.log.levels.WARN)
 		return
 	end
 	local item = track_region(bufnr, srow, erow)
-	item.log = append_log_entry(kind, text)
-	local path, top = enclosing_module(bufnr, srow, erow)
-	if path then
-		text = in_module(text, path, top)
+	local path, mode = module_context(bufnr, srow, erow)
+	local filename = vim.api.nvim_buf_get_name(bufnr)
+	if filename == "" then
+		filename = ("julia-buffer-%d"):format(bufnr)
 	end
-	item.text = text
+	item.log = append_log_entry(("%s · %s · %s:%d"):format(kind, path, filename, srow + 1), text)
+	item.text = source_input(text, path, mode, filename, srow)
 	if is_connected(bufnr) then
 		if M.autoshow_enabled() and provider.show then
 			provider.show(M.project_root(bufnr), false)
@@ -1076,13 +1169,16 @@ local function take_visual(bufnr)
 	return table.concat(lines, "\n"), spos[2] - 1, epos[2] - 1
 end
 
--- Line range (0-based) of the node under the cursor, widened until its parent
--- satisfies stop(parent, root).
-local function form_range(bufnr, stop)
+-- Find a form at the cursor, stopping at the requested expression/statement.
+local function form_node(bufnr, stop)
 	local cursor = vim.api.nvim_win_get_cursor(0)
 	local row = cursor[1] - 1
+	local line = vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false)[1] or ""
+	if line:match("^%s*$") then
+		return nil
+	end
 	-- On leading whitespace, start from the first token of the line.
-	local col = math.max(cursor[2], vim.fn.indent(cursor[1]))
+	local col = math.max(cursor[2], #line:match("^%s*"))
 	local ok, parser = pcall(vim.treesitter.get_parser, bufnr, "julia")
 	if not ok or not parser then
 		return nil
@@ -1093,15 +1189,23 @@ local function form_range(bufnr, stop)
 	end
 	local root = tree:root()
 	local candidate = root:named_descendant_for_range(row, col, row, col)
+	if candidate and (candidate:type() == "block" or candidate:type():match("comment$")) then
+		return nil
+	end
 	while candidate and candidate:id() ~= root:id() do
 		local parent = candidate:parent()
-		if not parent or stop(parent, root) then
-			local srow, _, erow, _ = candidate:range()
-			return srow, erow
+		if not parent or stop(candidate, parent, root) then
+			return candidate
 		end
 		candidate = parent
 	end
 	return nil
+end
+
+local function send_node(bufnr, node, kind)
+	local srow, _, erow, ecol = node:range()
+	local last_row = ecol == 0 and erow > srow and erow - 1 or erow
+	send_region(bufnr, srow, last_row, kind, vim.treesitter.get_node_text(node, bufnr))
 end
 
 function M.send_current_line()
@@ -1123,45 +1227,70 @@ function M.send_buffer()
 	send_region(bufnr, 0, vim.api.nvim_buf_line_count(bufnr) - 1, "Buffer")
 end
 
--- Innermost statement: a direct child of the file or of any body block.
+-- Nearest expression, retaining calls/operators instead of selecting a token.
 function M.send_current_form()
 	local bufnr = vim.api.nvim_get_current_buf()
-	local srow, erow = form_range(bufnr, function(parent, root)
-		return parent:id() == root:id() or parent:type() == "block"
+	local node = form_node(bufnr, function(candidate, parent, root)
+		local kind = candidate:type()
+		-- A function signature is a definition, not a call to execute.
+		if parent:type() == "signature"
+			or (parent:type() == "assignment" and kind == "call_expression"
+				and parent:named_child(0):id() == candidate:id()) then
+			return false
+		end
+		return kind == "assignment" or kind:match("_expression$") or kind:match("_statement$")
+			or kind:match("_definition$") or parent:id() == root:id() or parent:type() == "block"
 	end)
-	if not srow then
+	if not node then
 		vim.notify("Julia expression not found under cursor.", vim.log.levels.WARN)
 		return
 	end
-	send_region(bufnr, srow, erow, "Form")
+	send_node(bufnr, node, "Form")
+end
+
+-- Innermost statement: a direct child of the file or of any body block.
+function M.send_current_statement()
+	local bufnr = vim.api.nvim_get_current_buf()
+	local node = form_node(bufnr, function(_, parent, root)
+		return parent:id() == root:id() or parent:type() == "block"
+	end)
+	if not node then
+		vim.notify("Julia statement not found under cursor.", vim.log.levels.WARN)
+		return
+	end
+	send_node(bufnr, node, "Statement")
 end
 
 function M.send_root_form()
 	local bufnr = vim.api.nvim_get_current_buf()
-	local srow, erow = form_range(bufnr, function(parent, root)
+	local node = form_node(bufnr, function(_, parent, root)
 		return parent:id() == root:id()
 	end)
-	if not srow then
+	if not node then
 		vim.notify("Julia root form not found near cursor.", vim.log.levels.WARN)
 		return
 	end
-	send_region(bufnr, srow, erow, "Root Form")
+	send_node(bufnr, node, "Root Form")
 end
 
 function M.send_textobject(query)
 	local bufnr = vim.api.nvim_get_current_buf()
-	local ok, ts_select = pcall(require, "nvim-treesitter-textobjects.select")
+	local ok, ts_objects = pcall(require, "nvim-treesitter-textobjects.shared")
 	if not ok then
 		vim.notify("nvim-treesitter-textobjects not available.", vim.log.levels.ERROR)
 		return
 	end
-	ts_select.select_textobject(query, "textobjects")
-	local text, srow, erow = take_visual(bufnr)
-	if not text then
+	-- Read the exact capture without editing selections or jumping to a later
+	-- object via the textobject plugin's lookahead/whitespace preferences.
+	local range = ts_objects.textobject_at_point(query, "textobjects", bufnr, nil, {})
+	if not range then
 		vim.notify("No " .. query .. " under cursor.", vim.log.levels.WARN)
 		return
 	end
-	send_region(bufnr, srow, erow, "Textobject (" .. query .. ")", text)
+	local srow, scol, _, erow, ecol = unpack(range)
+	local text = table.concat(vim.api.nvim_buf_get_text(bufnr, srow, scol, erow, ecol, {}), "\n")
+	local last_row = ecol == 0 and erow > srow and erow - 1 or erow
+	send_region(bufnr, srow, last_row, "Textobject (" .. query .. ")", text)
 end
 
 return M

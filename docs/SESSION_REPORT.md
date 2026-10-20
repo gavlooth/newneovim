@@ -397,3 +397,13 @@ Verification (Sol subagents, real UI): batteryDemo env copy with Parsers 3 start
 Trade-offs / next: `\alpha<Tab>` now yields `α` plus Tab's normal behaviour (L2U no longer owns Tab). The user's live REPL in pane 22:2 (pid 111470, `pkg>` mode) runs the old server code; restart it or let the first send start a hosted one.
 
 Signature: omp (claude-opus-5-5)
+
+## 2026-10-11 (Command-line Enter executes; Tab completes)
+
+Change: ran `jj new` before editing; removed blink.cmp's cmdline `<CR> = { "accept", "fallback" }` override and its comment, leaving `preset = "cmdline"`. Installed blink source confirms this preset has no Enter mapping; initial preselection uses `auto_insert = false`, and ghost text is only virtual text. Insert-mode mappings are unchanged.
+
+Verification: real UI in owned tmux session `cmdline-enter-exec-ReQ4f54h`, running `nvim -n --listen /tmp/cmdline-enter-exec-ReQ4f54h/nvim.sock` with a Lua fixture. With `wildchar` preselected and ghost text visible, `:set wild<Enter>` executed exactly `set wild` and reported `E518: Unknown option: wild`. Tab inserted `set wildchar`; another Tab inserted `set wildcharm`; Shift-Tab returned to `wildchar`, then Tab returned to `wildcharm`. Enter executed `set wildcharm` (CmdlineLeave/history matched; UI showed `wildcharm=0`). In the Lua buffer, Tab cycled candidate indices `1 → 2 → 1`; Enter inserted `completion_fixture_beta` without a newline and stayed in Insert mode.
+
+Cleanup / next: quit the owned nvim; confirmed its tmux session was gone and removed its fixture/socket directory. No user sessions or processes were touched. Restart existing nvim instances to load the fix.
+
+Signature: omp (CmdlineEnterExec / GPT-6.1)

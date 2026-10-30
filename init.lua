@@ -437,12 +437,20 @@ require("render-markdown").setup({
 		top_pad = 0,
 		bottom_pad = 0,
 	},
+	heading = {
+		sign = false,
+		position = "inline",
+		width = "full",
+		border = false,
+	},
 })
 
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = { "markdown", "quarto" },
 	callback = function()
 		vim.opt_local.conceallevel = 2
+		vim.opt_local.wrap = true
+		vim.opt_local.linebreak = true
 	end,
 })
 

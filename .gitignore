@@ -3,3 +3,6 @@
 /local.lua
 /nvim-pack-lock.json
 *.bak
+
+/docs/SESSION_REPORT.md
+__pycache__/

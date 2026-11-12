@@ -26,6 +26,22 @@ vim.g.conjure_log_trim_at = 100
 vim.g["conjure#filetypes"] = { "clojure", "fennel", "janet", "hy", "racket", "scheme", "lua" }
 vim.g.conjure_client_cl_port = 7002
 
+local egitate_root = vim.fn.expand("~/Documents/code/egitate")
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "clojure",
+	desc = "Start Egitate's JVM REPL through mise",
+	callback = function(args)
+		if vim.fs.root(args.buf, "deps.edn") == egitate_root then
+			vim.b[args.buf]["conjure#client#clojure#nrepl#connection#port_files"] = { egitate_root .. "/.nrepl-port" }
+			vim.b[args.buf]["conjure#client#clojure#nrepl#connection#auto_repl#cmd"] = "mise -C "
+				.. vim.fn.shellescape(egitate_root)
+				.. " exec -- clojure -M:dev:inference:nrepl --bind 127.0.0.1 --port $port"
+			vim.b[args.buf]["conjure#client#clojure#nrepl#connection#auto_repl#port_file"] = egitate_root
+				.. "/.nrepl-port"
+		end
+	end,
+})
+
 -- Vlime
 vim.g.vlime_window_settings = {
 	["sldb"] = { pos = "botright", size = 15, vertical = true },

@@ -347,6 +347,8 @@ require("minuet").setup({
 			"c",
 			"cpp",
 			"c3",
+			"clojure",
+			"julia",
 		},
 		keymap = {
 			accept = "<C-y>",

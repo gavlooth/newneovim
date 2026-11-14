@@ -1,0 +1,62 @@
+*heefoo-documentation.txt*  Documentation and AI lookup
+
+SYMBOL DOCUMENTATION
+
+K                 LSP hover in buffers with an attached server.
+<leader>dp        Open hover documentation in a persistent vertical split.
+                  Use q to close it. Source buffer remains editable.
+                  Without a hover provider, use Zeal instead.
+
+Blink shows completion documentation and signature help automatically.
+
+LOCAL REFERENCE DOCUMENTATION
+
+<leader>dk        Search the current word in this language's Zeal docsets.
+<leader>dd        Choose/search any installed Zeal docset.
+
+Zeal uses Snacks and opens w3m in a vertical split. Press Enter on links;
+q exits w3m. Documentation lives outside the configuration repository in
+~/.local/share/Zeal/Zeal/docsets. See |heefoo-docsets.txt| for local Clojure,
+Julia and C3 content and repair instructions. A docset version is not
+necessarily the version installed in your project.
+
+AI EXPLANATIONS
+
+<leader>da        Explain selection (Visual mode) or current buffer, using
+<leader>ae        the project's dependency versions and documentation.
+<leader>aa        Open/hide OMP chat (also ,cc).
+<leader>ac        CodeCompanion actions.
+<leader>ar        Ask OMP to refactor selection/current buffer.
+<leader>af        Build the current C3 project; ask OMP to fix build errors.
+
+Documentation explanations send the selected text/current buffer, filename,
+project directory and local docset directory to OMP through CodeCompanion.
+The prompt asks it to inspect manifests/lockfiles, cite local files or official
+URLs, identify docset/project version differences, and avoid editing files.
+These are model instructions, not a guarantee of accurate citations.
+
+AUTOMATIC SUGGESTIONS
+
+Minuet/Mercury automatically suggests code in Clojure, Julia and the previously
+configured languages. MERCURY_API_KEY must be available to Neovim.
+<C-y> accepts all; <C-l> accepts one line; <C-e> dismisses.
+Automatic suggestions send surrounding code to the configured Mercury API.
+
+LANGUAGE SERVERS
+
+lua/heefoo/language_servers.lua enables these when their binaries are on PATH:
+  lua-language-server          Lua, with Neovim globals/runtime library
+  typescript-language-server   JavaScript/TypeScript; requires typescript
+  gopls                        Go; requires the project Go toolchain
+
+Install/update using the workstation's package managers:
+  brew install lua-language-server gopls
+  npm install -g typescript@6 typescript-language-server
+
+The global TypeScript 6 JS server is a fallback; project TypeScript wins.
+TypeScript 7 did not provide the JS server needed by this language server.
+
+Existing Clojure, Julia/JETLS and C3 servers remain configured in init.lua.
+Restart Neovim after configuration changes or installing tools.
+
+vim:tw=78:ts=8:noet:ft=help:norl:

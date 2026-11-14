@@ -10,6 +10,11 @@
 :NotesRelated	heefoo-memex.txt	/*:NotesRelated*
 :NotesSearch	heefoo-memex.txt	/*:NotesSearch*
 :NotesStatus	heefoo-memex.txt	/*:NotesStatus*
+heefoo-docsets-check	heefoo-docsets.txt	/*heefoo-docsets-check*
+heefoo-docsets-install	heefoo-docsets.txt	/*heefoo-docsets-install*
+heefoo-docsets-sources	heefoo-docsets.txt	/*heefoo-docsets-sources*
+heefoo-docsets.txt	heefoo-docsets.txt	/*heefoo-docsets.txt*
+heefoo-documentation.txt	heefoo-documentation.txt	/*heefoo-documentation.txt*
 heefoo-julia	heefoo-julia.txt	/*heefoo-julia*
 heefoo-julia.txt	heefoo-julia.txt	/*heefoo-julia.txt*
 heefoo-memex.txt	heefoo-memex.txt	/*heefoo-memex.txt*

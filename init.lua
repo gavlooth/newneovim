@@ -1072,11 +1072,11 @@ function c3.build(on_complete)
 	end)
 end
 
-function c3.ask_codex_to_fix_build()
+function c3.ask_ai_to_fix_build()
 	c3.build(function(result, output, root)
 		if result.code == 0 then return end
 		require("codecompanion").chat({
-			params = { adapter = "codex" },
+			params = { adapter = "omp" },
 			user_prompt = ([[
 Work in the C3 project rooted at %s. Diagnose and fix the following `c3c build` failure. Inspect the relevant files, make the smallest correct change, and rerun `c3c build` to verify it.
 
@@ -1159,37 +1159,37 @@ map("n", "+", ":res +5<CR>")
 map("n", "-", ":res -5<CR>")
 map("n", "<leader>+", "<C-W>+")
 map("n", "<leader>-", "<C-W>-")
-local function codex_chat(prompt)
+local function ai_chat(prompt)
 	local mode = vim.fn.mode()
 	local is_visual = mode == "v" or mode == "V" or mode == "\22"
 	return require("codecompanion").chat({
-		params = { adapter = "codex" },
+		params = { adapter = "omp" },
 		user_prompt = prompt,
 		range = is_visual and 1 or 0,
 	})
 end
 
 map("n", ",cc", function()
-	require("codecompanion").toggle_chat({ params = { adapter = "codex" } })
-end, { desc = "Open Codex chat" })
+	require("codecompanion").toggle_chat({ params = { adapter = "omp" } })
+end, { desc = "Open OMP chat" })
 map("n", ",l", "i<C-K>l*", { noremap = true, silent = true })
 map("n", ",L", "i<C-K>L*", { noremap = true, silent = true })
 
--- Plugin: CodeCompanion / Codex ACP.
+-- Plugin: CodeCompanion / OMP ACP.
 -- These bindings open deliberate, context-aware actions and chat prompts.
 map("n", "<leader>aa", function()
-	require("codecompanion").toggle_chat({ params = { adapter = "codex" } })
-end, { desc = "Open Codex chat" })
+	require("codecompanion").toggle_chat({ params = { adapter = "omp" } })
+end, { desc = "Open OMP chat" })
 map({ "n", "x" }, "<leader>ac", function()
 	vim.cmd("CodeCompanionActions")
-end, { desc = "Open Codex actions" })
+end, { desc = "Open AI actions" })
 map({ "n", "x" }, "<leader>ae", function()
-	codex_chat("Explain the selected code or current buffer context. Do not modify files.")
-end, { desc = "Explain with Codex" })
+	require("heefoo.documentation").explain()
+end, { desc = "Explain using versioned documentation" })
 map({ "n", "x" }, "<leader>ar", function()
-	codex_chat("Refactor the selected code or current buffer context. Explain the proposed change and verify it when practical.")
-end, { desc = "Refactor with Codex" })
-map("n", "<leader>af", c3.ask_codex_to_fix_build, { desc = "Fix C3 build with Codex" })
+	ai_chat("Refactor the selected code or current buffer context. Explain the proposed change and verify it when practical.")
+end, { desc = "Refactor with OMP" })
+map("n", "<leader>af", c3.ask_ai_to_fix_build, { desc = "Fix C3 build with OMP" })
 
 -- C3 build diagnostics.
 map("n", "<leader>cb", "<cmd>C3Build<CR>", { desc = "Build C3 project" })
@@ -1418,6 +1418,8 @@ vim.lsp.enable({
 	"sqls",
 	"c3_lsp",
 })
+require("heefoo.language_servers").setup()
+require("heefoo.documentation").setup()
 
 -- Typos-lsp (optional, attaches to all filetypes)
 if vim.fn.exepath("typos-lsp") ~= "" then

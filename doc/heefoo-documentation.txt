@@ -1,5 +1,15 @@
 *heefoo-documentation.txt*  Documentation and AI lookup
 
+FILE PICKER DIRECTORIES
+
+<leader>ff        Find files using the existing current-directory picker.
+<leader>f+0       Find files at the nearest project root above cwd.
+<leader>f+1..9    Find files 1..9 parent directories above cwd.
+
+Type a literal + before the digit. Parent searches stop at / and do not
+change Neovim's working directory. Project roots use Git or common language
+manifest files; if no root is found, a notification replaces the picker.
+
 SYMBOL DOCUMENTATION
 
 K                 LSP hover in buffers with an attached server.

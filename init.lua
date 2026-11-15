@@ -1200,6 +1200,24 @@ map("n", "[q", "<cmd>cprevious<CR>", { desc = "Previous compiler error" })
 -- Plugin: Snacks picker (the configured picker backend for this setup).
 map("n", "<leader>ff", function()
 	Snacks.picker.files()
+for levels = 1, 9 do
+	map("n", "<leader>f+" .. levels, function()
+		local directory = vim.fn.getcwd()
+		for _ = 1, levels do
+			directory = vim.fs.dirname(directory)
+		end
+		Snacks.picker.files({ cwd = directory })
+	end, { desc = "Find files: " .. levels .. " directories above cwd" })
+end
+map("n", "<leader>f+0", function()
+	local directory = vim.fn.getcwd()
+	local root = vim.fs.root(directory, { ".git", "deps.edn", "project.clj", "Project.toml", "project.json", "package.json", "go.mod" })
+	if not root then
+		vim.notify("No project root found above " .. directory, vim.log.levels.INFO)
+		return
+	end
+	Snacks.picker.files({ cwd = root })
+end, { desc = "Find files: project root" })
 end, { desc = "Find files" })
 map("n", "<leader>fg", function()
 	Snacks.picker.grep()

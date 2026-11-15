@@ -301,11 +301,11 @@ require("blink.cmp").setup({
 	fuzzy = { implementation = "prefer_rust_with_warning" },
 })
 
--- Mercury Edit 2 inline completion. Keep this on Minuet's virtual-text
+-- Codestral inline completion. Keep this on Minuet's virtual-text
 -- frontend so suggestions appear as ghost text without entering blink.cmp's
 -- completion menu. The API key remains in the shell environment.
 require("minuet").setup({
-	provider = "openai_fim_compatible",
+	provider = "codestral",
 	-- Leave enough time for the network request and the first streamed token.
 	request_timeout = 10,
 	throttle = 1500,
@@ -313,11 +313,10 @@ require("minuet").setup({
 	n_completions = 1,
 	context_window = 2048,
 	provider_options = {
-		openai_fim_compatible = {
-			name = "Mercury",
-			api_key = "MERCURY_API_KEY",
-			end_point = "https://api.inceptionlabs.ai/v1/fim/completions",
-			model = "mercury-edit-2",
+		codestral = {
+			api_key = "MISTRAL_API_KEY",
+			end_point = "https://api.mistral.ai/v1/fim/completions",
+			model = "codestral-latest",
 			stream = true,
 			optional = {
 				max_tokens = 128,
@@ -1191,6 +1190,7 @@ map("n", "[q", "<cmd>cprevious<CR>", { desc = "Previous compiler error" })
 -- Plugin: Snacks picker (the configured picker backend for this setup).
 map("n", "<leader>ff", function()
 	Snacks.picker.files()
+end, { desc = "Find files" })
 for levels = 1, 9 do
 	map("n", "<leader>f+" .. levels, function()
 		local directory = vim.fn.getcwd()
@@ -1209,7 +1209,6 @@ map("n", "<leader>f+0", function()
 	end
 	Snacks.picker.files({ cwd = root })
 end, { desc = "Find files: project root" })
-end, { desc = "Find files" })
 map("n", "<leader>fg", function()
 	Snacks.picker.grep()
 end, { desc = "Live grep" })
@@ -1581,7 +1580,7 @@ local function apply_heefoo_palette()
 	HL("DiffDelete", { fg = "#FFD7D7", bg = "#5C1117" })
 	HL("DiffText", { fg = "#FFF1F1", bg = "#7A2A32", bold = true })
 	HL("GitSignsCurrentLineBlame", { fg = "#C9B8A8", bg = "#302821", italic = true })
-	HL("Comment", { fg = "#905724", italic = true })
+	HL("Comment", { fg = "#BC946B", italic = true })
 	-- Keep Minuet's inline preview visibly secondary to real code.
 	HL("MinuetVirtualText", { fg = "#6E5B4D", italic = true })
 	HL("Identifier", { fg = "#EAD7B5" })

@@ -66,12 +66,6 @@ pcall(dofile, vim.fn.stdpath("config") .. "/local.lua")
 vim.g.ghci_command = "cabal new-repl"
 vim.g.ghci_command_line_options = "-fobject-code"
 
--- Markdown preview
-vim.g.mkdp_auto_start = 0
-vim.g.mkdp_auto_close = 1
-vim.g.mkdp_echo_preview_url = 1
-vim.g.mkdp_filetypes = { "markdown" }
-
 -- -------------------------------------------------------------------------
 -- Core options
 -- -------------------------------------------------------------------------
@@ -148,9 +142,6 @@ vim.api.nvim_create_autocmd("PackChanged", {
 			end
 			vim.cmd("TSUpdate")
 		end
-		if name == "markdown-preview.nvim" and (kind == "install" or kind == "update") then
-			vim.system({ "npm", "install" }, { cwd = ev.data.path .. "/app" }):wait()
-		end
 	end,
 })
 
@@ -213,7 +204,7 @@ vim.pack.add({
 
 	-- Markdown preview
 	gh("MeanderingProgrammer/render-markdown.nvim"),
-	{ src = gh("iamcco/markdown-preview.nvim"), name = "markdown-preview.nvim" },
+	gh("brianhuster/live-preview.nvim"),
 
 	-- DB
 	gh("tpope/vim-dadbod"),
@@ -1493,21 +1484,23 @@ vim.api.nvim_create_autocmd(
 vim.api.nvim_create_autocmd({ "BufNewFile", "BufRead" }, { pattern = "*.joke", command = "setlocal filetype=clojure" })
 vim.api.nvim_create_autocmd({ "BufNewFile", "BufRead" }, { pattern = "*.jank", command = "setlocal ft=clojure" })
 
+require("livepreview.config").set({ dynamic_root = true })
+
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = "markdown",
 	desc = "Markdown browser preview keymaps",
 	callback = function(args)
-		vim.keymap.set("n", "<leader>mp", "<Cmd>MarkdownPreviewToggle<CR>", {
+		vim.keymap.set("n", "<leader>mp", "<Cmd>LivePreview start<CR>", {
 			buffer = args.buf,
 			silent = true,
-			desc = "Markdown preview toggle",
+			desc = "Markdown live preview",
 		})
-		vim.keymap.set("n", "<leader>mo", "<Cmd>MarkdownPreview<CR>", {
+		vim.keymap.set("n", "<leader>mo", "<Cmd>LivePreview start<CR>", {
 			buffer = args.buf,
 			silent = true,
 			desc = "Markdown preview open",
 		})
-		vim.keymap.set("n", "<leader>mq", "<Cmd>MarkdownPreviewStop<CR>", {
+		vim.keymap.set("n", "<leader>mq", "<Cmd>LivePreview close<CR>", {
 			buffer = args.buf,
 			silent = true,
 			desc = "Markdown preview stop",

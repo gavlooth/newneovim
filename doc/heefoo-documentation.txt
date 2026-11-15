@@ -10,6 +10,16 @@ Type a literal + before the digit. Parent searches stop at / and do not
 change Neovim's working directory. Project roots use Git or common language
 manifest files; if no root is found, a notification replaces the picker.
 
+MARKDOWN LIVE PREVIEW
+
+<leader>mp / <leader>mo   Open current Markdown in the default browser.
+<leader>mq               Stop the preview server.
+
+LivePreview updates unsaved edits and synchronizes scrolling. The server
+listens on localhost and serves the current document's directory.
+Commands: :LivePreview start and :LivePreview close.
+In-buffer render-markdown rendering remains available.
+
 SYMBOL DOCUMENTATION
 
 K                 LSP hover in buffers with an attached server.
